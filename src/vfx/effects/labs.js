@@ -456,11 +456,11 @@ const templates = {
         const ay = fx.y - L;
         const bx = lerp(ax, fx.x + L * sx, g);
         const by = lerp(ay, fx.y + L, g);
-        p.line(ax, ay, bx, by, c[2], 14, a);
-        p.line(ax, ay, bx, by, c[1], 8, a);
-        p.line(ax, ay, bx, by, c[0], 4, a);
+        p.line(ax, ay, bx, by, c[2], 10, a * 0.85);
+        p.line(ax, ay, bx, by, c[1], 6, a * 0.85);
+        p.line(ax, ay, bx, by, c[0], 3, a);
       }
-      if (frame(fx) >= 4 && frame(fx) < 8) p.stamp("impact.flash", fx.x, fx.y, { scale: 1.4 });
+      if (frame(fx) >= 4 && frame(fx) < 8) p.stamp("impact.flash", fx.x, fx.y, { scale: 0.7, alpha: 0.65 });
       drawMotif(p, fx.motif, fx.x, fx.y, 40, fx.t, c, Math.max(0, 1 - fx.t / fx.life));
       drawParts(p, fx.parts);
     },
@@ -631,7 +631,7 @@ const SIGNATURES = {
   openai: { name: "Blossom Burst", run: (v, x, y, o) => { v.spawn("lab_charge", x, y, o); v.spawn("lab_burst", x + o.dir * 60, y, { ...o, delay: 0.4 }); } },
   anthropic: { name: "Constitution Pillar", run: (v, x, y, o) => { v.spawn("lab_charge", x, y - 110, o); v.spawn("lab_pillar", x + o.dir * 180, y, { ...o, delay: 0.35 }); } },
   deepmind: { name: "Twin Star Beam", run: (v, x, y, o) => { v.spawn("lab_charge", x, y - 120, o); v.spawn("lab_beam", x + o.dir * 30, y - 120, { ...o, delay: 0.35 }); } },
-  xai: { name: "Cross Grok", run: (v, x, y, o) => { v.spawn("slash_arc", x + o.dir * 40, y - 120, { ...o, radius: 120 }); v.spawn("lab_slash_x", x + o.dir * 170, y - 120, { ...o, delay: 0.12 }); } },
+  xai: { name: "Cross Grok", run: (v, x, y, o) => { v.spawn("slash_arc", x + o.dir * 40, y - 120, { ...o, radius: 78 }); v.spawn("lab_slash_x", x + o.dir * 150, y - 110, { ...o, delay: 0.12, size: 72 }); } },
   meta: { name: "Infinite Loop", run: (v, x, y, o) => { v.spawn("lab_aura", x, y, { ...o, life: 0.9 }); v.spawn("lab_burst", x, y - 110, { ...o, delay: 0.7, scale: 0.8 }); } },
   nvidia: { name: "Tensor Grid", run: (v, x, y, o) => { v.spawn("lab_ground_wave", x + o.dir * 40, y, o); v.spawn("lab_pillar", x + o.dir * 330, y, { ...o, delay: 0.42, width: 70 }); } },
   mistral: { name: "Gale Front", run: (v, x, y, o) => { v.spawn("lab_charge", x, y - 110, { ...o, life: 0.3 }); v.spawn("lab_ground_wave", x + o.dir * 40, y, { ...o, delay: 0.2, speed: 900 }); } },

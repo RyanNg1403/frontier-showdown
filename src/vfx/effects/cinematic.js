@@ -249,5 +249,25 @@ export const cinematicEffects = {
       p.rect(fx.x - 5, bottom - 300, 10, 300 * (1 - k), c[0], 1 - k);
     },
   },
+
+  // Demis's super names this. It is built from effects that already ship, so a
+  // build without extra art still draws it. The adapter falls back to the lab
+  // signature when this type is not registered. Spawned at the cast point
+  // (50px forward, 120px up); children are placed back over the hitbox.
+  world_event: {
+    family: "cinematic",
+    label: "Promptable world event",
+    life: 0.02,
+    init(fx, vfx) {
+      const dir = fx.dir || 1;
+      const floorY = fx.y + 120;
+      const o = { ...fx.opts, dir, lab: fx.opts.lab || "deepmind" };
+      vfx.spawn("lab_charge", fx.x - dir * 30, fx.y, o);
+      vfx.spawn("lab_beam", fx.x - dir * 10, fx.y - 10, { ...o, delay: 0.05, length: 340, thickness: 36 });
+      vfx.spawn("lab_pillar", fx.x + dir * 150, floorY, { ...o, delay: 0.1, height: 250, width: 58 });
+      vfx.spawn("lab_burst", fx.x + dir * 70, fx.y - 80, { ...o, delay: 0.16, scale: 0.65 });
+      vfx.spawn("lab_burst", fx.x + dir * 210, fx.y + 20, { ...o, delay: 0.28, scale: 0.5 });
+    },
+  },
 };
 

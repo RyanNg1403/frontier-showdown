@@ -1,4 +1,5 @@
 import { drawPlaceholder } from "./placeholder.js";
+import { plantedAnchor } from "../combat/anim.js";
 import { toWorld } from "../combat/boxes.js";
 import { VIEW_H, VIEW_W } from "./camera.js";
 
@@ -13,7 +14,11 @@ export function drawFighter(ctx, f) {
   if (f.state === "tag_out" || f.state === "assist_out") ctx.globalAlpha = Math.max(0.2, 1 - f.stateFrame / 24);
   if (f.invulnFrames > 0 && f.invulnFrames % 4 < 2) ctx.globalAlpha *= 0.6;
   if (frame && (packed || atlas.image)) {
-    const anchor = frame.anchor || atlas.anchor;
+    const anchor = plantedAnchor(frame.anchor || atlas.anchor, frame, {
+      anim: f.drawAnim,
+      grounded: f.y >= (f.floorY || 0) - 4,
+      hover: Boolean(f.airborne || f.move?.mechanic === "low-profile-slide"),
+    });
     ctx.translate(Math.round(f.x + shake), Math.round(f.y));
     ctx.scale(f.facing, 1);
     if (!packed) ctx.drawImage(atlas.image, frame.x, frame.y, frame.w, frame.h, -anchor.x, -anchor.y, frame.w, frame.h);

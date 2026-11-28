@@ -22,20 +22,52 @@ export function resolveAnim(atlas, name) {
   return atlas.animations.idle ? "idle" : Object.keys(atlas.animations)[0];
 }
 
+/** A wide, short cell is a body on the ground, not a standing or tumbling pose. */
+export function isLyingPose(frame) {
+  return Boolean(frame && frame.w > 0 && frame.h < frame.w * 0.72);
+}
+
+/**
+ * Feet-on-floor anchor. Lying cells and a few kicks were cropped above the
+ * registered foot, so the sprite floated. Plant the bottom of those cells on
+ * the floor. Hover moves (a hydrofoil, an airborne attack) keep their anchor.
+ */
+export function plantedAnchor(anchor, frame, { anim = "", grounded = false, hover = false } = {}) {
+  if (!anchor || !frame) return anchor;
+  const gap = anchor.y - frame.h;
+  if (!grounded || hover || gap <= 16) return anchor;
+  const lying = isLyingPose(frame) && (anim === "knockdown" || anim === "ko" || anim === "getup" || anim === "thrown");
+  if (!lying && !(anim === "heavy_kick" && gap > 18)) return anchor;
+  return { x: anchor.x, y: Math.max(1, frame.h - 1) };
+}
+
+/** First knockdown cell that is actually on the ground, or -1. */
+export function firstLyingFrame(frames) {
+  if (!frames) return -1;
+  return frames.findIndex((frame) => isLyingPose(frame));
+}
+
 /** Map a move frame onto an attack animation frame, honouring a `hit` event when present. */
 export function attackFrameIndex(animDef, move, moveFrame) {
   const n = animDef?.frames?.length || 1;
   if (n <= 1 || !move) return 0;
   const f = Math.max(0, moveFrame - 1);
   const hitEvent = (animDef.events || []).find((e) => e.type === "hit" || e.type === "active");
-  const startupFrames = Math.max(1, move.startup - 1);
-  const rest = Math.max(1, move.total - startupFrames);
+  const startupFrames = Math.max(1, (move.startup || 1) - 1);
   if (hitEvent && hitEvent.frame > 0 && hitEvent.frame < n) {
     const k = hitEvent.frame;
     if (f < startupFrames) return Math.min(k - 1, Math.floor((f / startupFrames) * k));
-    return Math.min(n - 1, k + Math.floor(((f - startupFrames) / rest) * (n - k)));
+    // Hold the contact drawing for the active window, then play recovery out
+    // to the last cell. The move leaves on the frame `total` is reached, so the
+    // last drawn frame is `total - 2` in this zero-based index.
+    const contactEnd = startupFrames + Math.max(1, move.active || 1);
+    if (f < contactEnd) return k;
+    const endF = Math.max(contactEnd, (move.total ?? contactEnd + 1) - 2);
+    const span = Math.max(1, endF - contactEnd);
+    const after = Math.max(0, n - 1 - k);
+    return Math.min(n - 1, k + Math.floor(((f - contactEnd) / span) * after));
   }
-  return Math.min(n - 1, Math.floor((f / Math.max(1, move.total)) * n));
+  return Math.min(n - 1, Math.floor((f / Math.max(1, move.total || n)) * n));
 }
 
 const ONE_SHOT = new Set([
