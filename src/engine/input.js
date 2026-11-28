@@ -29,6 +29,9 @@ function cloneBindings() {
 export class InputDevices {
   constructor(target = window) {
     this.down = new Set();
+    // Key codes that went down since the last sample. A tap that is already up
+    // is still reported once; a key that is still down is read from `down`.
+    this.edge = new Set();
     this.bindings = cloneBindings();
     this.padBindings = { p1: clonePad(), p2: clonePad() };
     this.listeners = new Set();
@@ -40,6 +43,7 @@ export class InputDevices {
       if (e.repeat) return;
       if (this.boundCodes.has(e.code) && !isTyping(e)) e.preventDefault();
       this.down.add(e.code);
+      this.edge.add(e.code);
       for (const fn of this.listeners) fn(e.code, e);
     };
     this.onKeyUp = (e) => {
@@ -68,10 +72,34 @@ export class InputDevices {
 
   /** Accepts either a code string or a list of codes for each binding. */
   isDown(codes) {
+    return this.#has(this.down, codes);
+  }
+
+  /** True when any of these codes went down since the last `consumeEdges()`. */
+  hasEdge(codes) {
+    return this.#has(this.edge, codes);
+  }
+
+  #has(set, codes) {
     if (!codes) return false;
-    if (typeof codes === "string") return this.down.has(codes);
-    for (const c of codes) if (this.down.has(c)) return true;
+    if (typeof codes === "string") return set.has(codes);
+    for (const c of codes) if (set.has(c)) return true;
     return false;
+  }
+
+  /**
+   * Drop press edges that have already been sampled. A key that is still down
+   * stays in `down`, so the next read still sees it with no extra frame of lag.
+   */
+  consumeEdges() {
+    this.edge.clear();
+  }
+
+  /** Held axis wins. A released tap fills an axis only when nothing is held there. */
+  #axis(negative, positive) {
+    const held = (this.isDown(positive) ? 1 : 0) - (this.isDown(negative) ? 1 : 0);
+    if (held !== 0) return held;
+    return (this.hasEdge(positive) ? 1 : 0) - (this.hasEdge(negative) ? 1 : 0);
   }
 
   pads() {
@@ -81,11 +109,11 @@ export class InputDevices {
 
   read(player) {
     const b = this.bindings[player === 0 ? "p1" : "p2"];
-    let x = (this.isDown(b.right) ? 1 : 0) - (this.isDown(b.left) ? 1 : 0);
-    let y = (this.isDown(b.up) ? 1 : 0) - (this.isDown(b.down) ? 1 : 0);
+    let x = this.#axis(b.left, b.right);
+    let y = this.#axis(b.down, b.up);
     let buttons = 0;
     for (const name of ["LP", "HP", "LK", "HK", "BLOCK", "TAG", "ASSIST"]) {
-      if (this.isDown(b[name])) buttons |= BTN[name];
+      if (this.isDown(b[name]) || this.hasEdge(b[name])) buttons |= BTN[name];
     }
     const pad = this.pads()[player];
     if (pad) {

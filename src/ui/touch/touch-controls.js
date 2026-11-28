@@ -58,7 +58,7 @@ export function createTouchControls(ui) {
     const el = h("div", { class: "fs-touch__set", dataset: { player: String(player) } }, stick, ...btnEls);
     layer.append(el);
     return {
-      player, el, stick, knob, dirEl, btnEls, dir: 5, buttons: 0, script: [], pressAt: 0,
+      player, el, stick, knob, dirEl, btnEls, dir: 5, buttons: 0, edgeButtons: 0, edgeDir: 5, script: [], pressAt: 0,
       stickPointer: null, center: { x: 0, y: 0 }, home: { x: 0, y: 0 }, R: 60, buttonsGeo: [], zone: null, simpleName: "",
     };
   }
@@ -196,6 +196,7 @@ export function createTouchControls(ui) {
     }
     const pressed = mask & ~set.buttons;
     set.buttons = mask;
+    if (pressed) set.edgeButtons |= pressed;
     set.btnEls.forEach((el, k) => el.classList.toggle("is-down", down.has(k)));
     return pressed;
   }
@@ -261,6 +262,7 @@ export function createTouchControls(ui) {
     }
     const prev = set.dir;
     set.dir = stickDir(dx, dy, set.R);
+    if (set.dir !== 5) set.edgeDir = set.dir;
     const d = Math.hypot(dx, dy);
     const lim = set.R * 0.62;
     const s = d > lim ? lim / d : 1;
@@ -390,17 +392,30 @@ export function createTouchControls(ui) {
 
   // Engine bridge -----------------------------------------------------------------------------
 
+  function takeEdge(set) {
+    // A stick or button that is still held wins. A tap that already lifted is
+    // reported once, then forgotten, so it does not stick for later steps.
+    const buttons = set.buttons | set.edgeButtons;
+    const dir = set.dir !== 5 ? set.dir : set.edgeDir;
+    set.edgeButtons = 0;
+    set.edgeDir = 5;
+    return { buttons, dir };
+  }
+
   function read(player) {
     if (!visible || edit) return null;
     const set = active === 2 ? sets[player] : player === primary ? sets[0] : null;
     if (!set) return null;
     if (set.script.length) {
       const f = set.script.shift();
+      set.edgeButtons = 0;
+      set.edgeDir = 5;
       const [x, y] = dirAxes(f.dir);
       return { x, y, buttons: f.buttons | (set.buttons & BTN.BLOCK) };
     }
-    const [x, y] = dirAxes(set.dir);
-    return { x, y, buttons: set.buttons };
+    const edge = takeEdge(set);
+    const [x, y] = dirAxes(edge.dir);
+    return { x, y, buttons: edge.buttons };
   }
 
   const removeSource = ui.game.addInputSource?.(read) || (() => {});

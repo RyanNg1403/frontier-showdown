@@ -54,6 +54,39 @@ test("keyboard: opposite directions cancel out", () => {
   assert.equal(dev.read(0).dir, 5);
 });
 
+test("a tap released before the sample still arrives once, and a held key is not delayed", () => {
+  const win = fakeWindow();
+  const dev = new InputDevices(win);
+  win.key("keydown", "KeyU");
+  win.key("keyup", "KeyU");
+  assert.equal(dev.read(0).buttons & BTN.LP, BTN.LP, "the released tap is visible on the next sample");
+  dev.consumeEdges();
+  assert.equal(dev.read(0).buttons & BTN.LP, 0, "the tap does not stay down after that sample");
+
+  win.key("keydown", "KeyU");
+  assert.equal(dev.read(0).buttons & BTN.LP, BTN.LP, "a key that is still held is visible on this sample");
+  dev.consumeEdges();
+  assert.equal(dev.read(0).buttons & BTN.LP, BTN.LP, "holding it does not wait an extra sample");
+  win.key("keyup", "KeyU");
+  dev.consumeEdges();
+  assert.equal(dev.read(0).buttons & BTN.LP, 0);
+});
+
+test("a released direction is one sample, and a held direction is not cancelled by the opposite tap", () => {
+  const win = fakeWindow();
+  const dev = new InputDevices(win);
+  win.key("keydown", "KeyW");
+  win.key("keyup", "KeyW");
+  assert.equal(dev.read(0).dir, 8);
+  dev.consumeEdges();
+  assert.equal(dev.read(0).dir, 5);
+
+  win.key("keydown", "KeyD");
+  win.key("keydown", "KeyA");
+  win.key("keyup", "KeyA");
+  assert.equal(dev.read(0).dir, 6, "the held direction stays; the released opposite does not cancel it");
+});
+
 test("bindings are editable at runtime", () => {
   const win = fakeWindow();
   const dev = new InputDevices(win);

@@ -412,10 +412,13 @@ export async function createGame({ canvas, uiRoot, modules: preloaded = null, ma
     if ((devices.startPressed(0) || devices.startPressed(1)) && !uiMounted) togglePause();
     if (match) match.skillArt = Boolean(uiOptions.gameplay?.improvedSkillArt);
     if (!match || paused) {
+      // A tap during a menu or a pause is not a move waiting to come out.
+      devices.consumeEdges();
       loop.timeScale = 1;
       return;
     }
     const inputs = match.sides.map((s) => (s.control === "human" ? devices.read(sidePlayers[s.side] ?? s.side) : null));
+    devices.consumeEdges();
     const helpers = fx();
     const vfxHold = Boolean(helpers && vfxCall(() => helpers.isHitstopped?.() || helpers.isFrozen?.()));
     holdFrames = vfxHold ? holdFrames + 1 : 0;

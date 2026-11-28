@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { BTN } from "../src/combat/constants.js";
 import { isLyingPose } from "../src/combat/anim.js";
+import { InputDevices } from "../src/engine/input.js";
 import { N, hold, makeMatch, place, play } from "./helpers.mjs";
 import { readFileSync } from "node:fs";
 import sam from "../src/characters/sam.js";
@@ -13,6 +14,80 @@ function match() {
   hold(m, 2);
   return m;
 }
+
+function fakeWindow() {
+  const handlers = {};
+  return {
+    addEventListener: (type, fn) => { handlers[type] = fn; },
+    removeEventListener: () => {},
+    key(type, code) {
+      handlers[type]({ code, repeat: false, preventDefault() {}, target: { tagName: "BODY" } });
+    },
+  };
+}
+
+test("a tap released between samples starts the move on the next tick, and a held press is not delayed", () => {
+  const win = fakeWindow();
+  const dev = new InputDevices(win);
+  const sample = (m) => {
+    const input = dev.read(0);
+    dev.consumeEdges();
+    m.step([input, N]);
+    return input;
+  };
+
+  const tapped = match();
+  win.key("keydown", "KeyU");
+  win.key("keyup", "KeyU");
+  const tap = sample(tapped);
+  assert.equal(tap.buttons & BTN.LP, BTN.LP);
+  assert.equal(tapped.point(0).state, "attack");
+  assert.equal(tapped.point(0).move.id, "lp");
+  assert.equal(tapped.point(0).moveFrame, 1, "the released tap starts the jab on the sample that sees it");
+
+  const held = match();
+  win.key("keydown", "KeyU");
+  const press = sample(held);
+  assert.equal(press.buttons & BTN.LP, BTN.LP);
+  assert.equal(held.point(0).moveFrame, 1, "a key that is still held starts on this tick, not the one after");
+  win.key("keyup", "KeyU");
+});
+
+test("quarter-circles still need their directions across samples", () => {
+  const win = fakeWindow();
+  const dev = new InputDevices(win);
+  const m = match();
+  const step = () => {
+    const input = dev.read(0);
+    dev.consumeEdges();
+    m.step([input, N]);
+    return input;
+  };
+  win.key("keydown", "KeyS");
+  step();
+  step();
+  win.key("keydown", "KeyD");
+  step();
+  step();
+  win.key("keyup", "KeyS");
+  step();
+  win.key("keydown", "KeyU");
+  step();
+  assert.equal(m.point(0).move?.id, "prompt_burst", "a quarter-circle held across samples still comes out");
+
+  const rushedWin = fakeWindow();
+  const rushedDev = new InputDevices(rushedWin);
+  const rushed = match();
+  for (const code of ["KeyS", "KeyD", "KeyU"]) {
+    rushedWin.key("keydown", code);
+    rushedWin.key("keyup", code);
+  }
+  const one = rushedDev.read(0);
+  rushedDev.consumeEdges();
+  rushed.step([one, N]);
+  assert.notEqual(rushed.point(0).move?.id, "prompt_burst", "one sample cannot stand in for the quarter-circle");
+  assert.equal(one.buttons & BTN.LP, BTN.LP, "the punch tap itself is still seen");
+});
 
 test("a clean normal, special, jump and block start on the tick that reads the press", () => {
   const lp = match();
