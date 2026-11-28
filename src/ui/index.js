@@ -290,6 +290,10 @@ export function mountUI(rootEl, game, options = {}) {
     offs.push(listen(game, type, (e) => ui.hud.onEvent(type, e || {})));
   }
   offs.push(listen(game, "matchEnd", (e) => screens.fight?.matchEnded?.(e || {})));
+  offs.push(listen(game, "showHitboxes", ({ value }) => {
+    if (!!settings.get().gameplay.showHitboxes === !!value) return;
+    settings.set("gameplay.showHitboxes", !!value);
+  }));
 
   const applySettings = (value) => {
     root.classList.toggle("is-reduced-motion", !!value.accessibility.reduceMotion);
