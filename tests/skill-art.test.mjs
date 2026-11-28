@@ -74,7 +74,7 @@ test("turning improved skill art on changes travel and leaves it unchanged when 
   assert.equal(still.point(0).x, xOff);
 });
 
-test("a loaded picture replaces the cast effect, and a missing picture keeps the original", () => {
+test("a single picture falls back, and a wind-up/travel/recovery sheet replaces the cast", () => {
   const bare = makeMatch({ skillArt: true });
   place(bare, -180, 180);
   const a = bare.point(0);
@@ -84,7 +84,18 @@ test("a loaded picture replaces the cast effect, and a missing picture keeps the
   assert.ok(cast.includes("special_cast"));
   assert.equal(cast.includes("skill_cast"), false);
 
-  const images = new Map([["sam-prompt-burst", { width: 8, height: 8 }]]);
+  const still = new Map([["sam-prompt-burst", { width: 8, height: 8 }]]);
+  const single = makeMatch({ skillArt: true, skillImages: still });
+  place(single, -180, 180);
+  const lone = single.point(0);
+  lone.skillArt = true;
+  lone.startMove(lone.def.moves.get("prompt_burst"), single.envFor(lone));
+  const loneTypes = single.log.filter((e) => e.name === "vfx").map((e) => e.payload.type);
+  assert.ok(loneTypes.includes("special_cast"), "a single picture is not a skill sheet");
+  assert.equal(loneTypes.includes("skill_cast"), false);
+
+  const frames = [{}, {}, {}, {}, {}, {}];
+  const images = new Map([["sam-prompt-burst", { frames, windup: 2, travel: 2, recovery: 2 }]]);
   const dressed = makeMatch({ skillArt: true, skillImages: images });
   place(dressed, -180, 180);
   const b = dressed.point(0);
@@ -93,6 +104,19 @@ test("a loaded picture replaces the cast effect, and a missing picture keeps the
   const types = dressed.log.filter((e) => e.name === "vfx").map((e) => e.payload.type);
   assert.ok(types.includes("skill_cast"));
   assert.equal(types.includes("special_cast"), false);
+});
+
+test("sheet frames walk wind-up, then travel, then recovery", async () => {
+  const { sheetFrame } = await import("../src/vfx/effects/skill-art.js");
+  const frames = ["w0", "w1", "t0", "t1", "r0", "r1"];
+  const sheet = { frames, windup: 2, travel: 2, recovery: 2 };
+  assert.equal(sheetFrame(sheet, "windup", 0), "w0");
+  assert.equal(sheetFrame(sheet, "windup", 0.9), "w1");
+  assert.equal(sheetFrame(sheet, "travel", 0.1), "t0");
+  assert.equal(sheetFrame(sheet, "travel", 0.9), "t1");
+  assert.equal(sheetFrame(sheet, "recovery", 0), "r0");
+  assert.equal(sheetFrame(sheet, "recovery", 0.99), "r1");
+  assert.equal(sheetFrame({ frames: ["only"] }, "travel", 0), null);
 });
 
 test("settings default leaves improved skill art off", async () => {

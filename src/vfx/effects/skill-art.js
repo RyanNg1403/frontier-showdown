@@ -113,6 +113,27 @@ export function fxSamples(spec, k, dir = 1) {
   return out;
 }
 
+/** A usable sheet has distinct wind-up, travel, and recovery frames. A lone picture does not. */
+export function isSkillSheet(art) {
+  const frames = art?.frames;
+  if (!Array.isArray(frames) || frames.length < 3) return false;
+  const windup = art.windup ?? 0;
+  const travel = art.travel ?? 0;
+  const recovery = art.recovery ?? 0;
+  return windup >= 1 && travel >= 1 && recovery >= 1 && windup + travel + recovery <= frames.length;
+}
+
+/** Frame for a phase. `u` is 0..1 through that phase. */
+export function sheetFrame(sheet, phase, u = 0) {
+  if (!isSkillSheet(sheet)) return null;
+  const windup = sheet.windup;
+  const travel = sheet.travel;
+  const count = phase === "windup" ? windup : phase === "recovery" ? sheet.recovery : travel;
+  const start = phase === "windup" ? 0 : phase === "recovery" ? windup + travel : windup;
+  const i = start + Math.min(count - 1, Math.floor(clamp(u, 0, 0.999) * count));
+  return sheet.frames[i] || sheet.frames[start] || null;
+}
+
 /** Draw one processed effect sprite. `cam` is a normalized camera ({x, y} top-left). */
 export function drawSkillPicture(ctx, cam, image, x, y, pose) {
   if (!image || !pose || pose.a <= 0.02) return;
@@ -132,12 +153,14 @@ export function drawSkillPicture(ctx, cam, image, x, y, pose) {
   ctx.restore();
 }
 
-/** Projectile body: the same picture, bobbing on the projectile rather than the cast path. */
-export function drawSkillProjectile(ctx, cam, image, proj, spec) {
+/** Projectile body: the travel frames of the sheet, not a single still. */
+export function drawSkillProjectile(ctx, cam, sheet, proj, spec) {
+  const frame = sheetFrame(sheet, "travel", ((proj.age || 0) % 36) / 36);
+  if (!frame) return;
   const k = ((proj.age || 0) % 36) / 36;
   const bob = Math.sin(k * Math.PI * 2) * (spec.amp || 8);
   const rot = (spec.spin || 0.4) * k * (proj.facing || 1) * Math.PI;
-  drawSkillPicture(ctx, cam, image, proj.x, proj.y + bob, {
+  drawSkillPicture(ctx, cam, frame, proj.x, proj.y + bob, {
     s: spec.pScale || 0.72,
     rot,
     sx: 1,
@@ -155,7 +178,7 @@ export const skillEffects = {
     ignoreFreeze: true,
     init(fx) {
       fx.spec = fx.opts.fx || { shape: "forward" };
-      fx.image = fx.opts.image || null;
+      fx.sheet = isSkillSheet(fx.opts.image) ? fx.opts.image : null;
     },
     update(fx) {
       if (fx.opts.detach) return;
@@ -163,14 +186,20 @@ export const skillEffects = {
       if (!fol) return;
       fx.x = fol.x;
       fx.y = fol.y;
+      fx.phase = fol.phase;
+      fx.phaseU = fol.u;
       if (fol.facing) fx.dir = fol.facing < 0 ? -1 : 1;
     },
     direct(fx, ctx, cam) {
-      if (!fx.image) return;
+      if (!fx.sheet) return;
       const life = fx.life || 0.7;
       const k = clamp(fx.t / life, 0, 1);
+      const phase = fx.phase || (k < 0.34 ? "windup" : k < 0.7 ? "travel" : "recovery");
+      const u = fx.phaseU ?? (phase === "windup" ? k / 0.34 : phase === "travel" ? (k - 0.34) / 0.36 : (k - 0.7) / 0.3);
+      const frame = sheetFrame(fx.sheet, phase, u);
+      if (!frame) return;
       const samples = fxSamples(fx.spec, k, fx.dir || 1);
-      for (const pose of samples) drawSkillPicture(ctx, cam, fx.image, fx.x + pose.x, fx.y + pose.y, pose);
+      for (const pose of samples) drawSkillPicture(ctx, cam, frame, fx.x + pose.x, fx.y + pose.y, pose);
     },
   },
 };

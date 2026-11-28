@@ -1,33 +1,525 @@
 {
-  "images": [
-    "sam-prompt-burst",
-    "sam-event-horizon",
-    "sam-stargate-rush",
-    "sam-few-thousand-days",
-    "dario-constitutional-barrier",
-    "dario-country-of-geniuses",
-    "dario-asl-safeguard",
-    "dario-compressed-century",
-    "mark-send-me-location",
-    "mark-hydrofoil-rush",
-    "mark-move-fast",
-    "mark-metaverse-submission",
-    "elon-not-a-flamethrower",
-    "elon-mechazilla-catch",
-    "elon-armor-glass",
-    "elon-the-walrus",
-    "elon-colossus-launch",
-    "demis-move-37",
-    "demis-alphafold",
-    "demis-self-play",
-    "demis-promptable-world-event",
-    "jensen-been-cooking",
-    "jensen-dgx-delivery",
-    "jensen-ai-factory",
-    "jensen-vera-rubin-keynote",
-    "ilya-peak-data",
-    "ilya-straight-shot",
-    "ilya-ilya-saw",
-    "ilya-feel-the-agi"
+  "note": "Each sheet is a horizontal strip of 6 frames: wind-up, wind-up, travel, travel, recovery, recovery. A missing sheet falls back to the original effect.",
+  "sheets": [
+    {
+      "id": "andrej-microgpt",
+      "file": "andrej-microgpt.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "andrej-rubiks-rotation",
+      "file": "andrej-rubiks-rotation.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "andrej-tokenizer",
+      "file": "andrej-tokenizer.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "andrej-vibe-coding",
+      "file": "andrej-vibe-coding.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "arthur-chinchilla-optimal",
+      "file": "arthur-chinchilla-optimal.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "arthur-le-chonk",
+      "file": "arthur-le-chonk.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "arthur-magnet-link",
+      "file": "arthur-magnet-link.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "arthur-mistral-gust",
+      "file": "arthur-mistral-gust.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "chris-circuit-trace",
+      "file": "chris-circuit-trace.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "chris-feature-visualization",
+      "file": "chris-feature-visualization.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "chris-golden-gate",
+      "file": "chris-golden-gate.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "chris-scaling-monosemanticity",
+      "file": "chris-scaling-monosemanticity.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "dario-asl-safeguard",
+      "file": "dario-asl-safeguard.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "dario-compressed-century",
+      "file": "dario-compressed-century.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "dario-constitutional-barrier",
+      "file": "dario-constitutional-barrier.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "dario-country-of-geniuses",
+      "file": "dario-country-of-geniuses.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "demis-alphafold",
+      "file": "demis-alphafold.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "demis-move-37",
+      "file": "demis-move-37.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "demis-promptable-world-event",
+      "file": "demis-promptable-world-event.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "demis-self-play",
+      "file": "demis-self-play.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "elon-armor-glass",
+      "file": "elon-armor-glass.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "elon-colossus-launch",
+      "file": "elon-colossus-launch.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "elon-mechazilla-catch",
+      "file": "elon-mechazilla-catch.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "elon-not-a-flamethrower",
+      "file": "elon-not-a-flamethrower.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "elon-the-walrus",
+      "file": "elon-the-walrus.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "feifei-imagenet",
+      "file": "feifei-imagenet.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "feifei-marble-world",
+      "file": "feifei-marble-world.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "feifei-spatial-step",
+      "file": "feifei-spatial-step.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "feifei-the-worlds-i-see",
+      "file": "feifei-the-worlds-i-see.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "geoffrey-backpropagation",
+      "file": "geoffrey-backpropagation.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "geoffrey-boltzmann-machine",
+      "file": "geoffrey-boltzmann-machine.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "geoffrey-dropout",
+      "file": "geoffrey-dropout.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "geoffrey-forward-forward",
+      "file": "geoffrey-forward-forward.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "ilya-feel-the-agi",
+      "file": "ilya-feel-the-agi.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "ilya-ilya-saw",
+      "file": "ilya-ilya-saw.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "ilya-peak-data",
+      "file": "ilya-peak-data.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "ilya-straight-shot",
+      "file": "ilya-straight-shot.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "jensen-ai-factory",
+      "file": "jensen-ai-factory.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "jensen-been-cooking",
+      "file": "jensen-been-cooking.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "jensen-dgx-delivery",
+      "file": "jensen-dgx-delivery.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "jensen-vera-rubin-keynote",
+      "file": "jensen-vera-rubin-keynote.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "liang-aha-moment",
+      "file": "liang-aha-moment.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "liang-group-relative",
+      "file": "liang-group-relative.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "liang-latent-attention",
+      "file": "liang-latent-attention.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "liang-whale-breach",
+      "file": "liang-whale-breach.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "mark-hydrofoil-rush",
+      "file": "mark-hydrofoil-rush.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "mark-metaverse-submission",
+      "file": "mark-metaverse-submission.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "mark-move-fast",
+      "file": "mark-move-fast.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "mark-send-me-location",
+      "file": "mark-send-me-location.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "mustafa-coming-wave",
+      "file": "mustafa-coming-wave.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "mustafa-containment-field",
+      "file": "mustafa-containment-field.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "mustafa-copilot",
+      "file": "mustafa-copilot.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "mustafa-modern-turing-test",
+      "file": "mustafa-modern-turing-test.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "noam-attention",
+      "file": "noam-attention.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "noam-divine-benevolence",
+      "file": "noam-divine-benevolence.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "noam-mixture-of-experts",
+      "file": "noam-mixture-of-experts.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "noam-one-write-head",
+      "file": "noam-one-write-head.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "sam-event-horizon",
+      "file": "sam-event-horizon.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "sam-few-thousand-days",
+      "file": "sam-few-thousand-days.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "sam-prompt-burst",
+      "file": "sam-prompt-burst.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "sam-stargate-rush",
+      "file": "sam-stargate-rush.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "yann-cake-analogy",
+      "file": "yann-cake-analogy.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "yann-convolution",
+      "file": "yann-convolution.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "yann-jepa",
+      "file": "yann-jepa.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    },
+    {
+      "id": "yann-rc-air-strike",
+      "file": "yann-rc-air-strike.png",
+      "frames": 6,
+      "windup": 2,
+      "travel": 2,
+      "recovery": 2
+    }
   ]
 }
