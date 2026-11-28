@@ -4,7 +4,7 @@ import { BTN, N, back, events, fwd, hold, makeMatch, place, play, tap, until } f
 
 const GUARD = { dir: 5, buttons: BTN.BLOCK };
 const LOW_GUARD = { dir: 2, buttons: BTN.BLOCK };
-import { RULES } from "../src/combat/constants.js";
+import { PACE, RULES } from "../src/combat/constants.js";
 
 test("a standing light punch hits an idle opponent for its listed damage", () => {
   const m = makeMatch();
@@ -334,7 +334,7 @@ test("double-tap forward dashes into a run, back double-tap backdashes", () => {
   assert.equal(sam.state, "run");
   const x0 = sam.x;
   hold(m, 30, { dir: 6, buttons: 0 });
-  assert.ok(Math.abs(sam.x - x0 - sam.def.stats.runSpeed * 0.5) < 1);
+  assert.ok(Math.abs(sam.x - x0 - sam.def.stats.runSpeed * PACE.run * 0.5) < 1);
   assert.ok(m.sides[0].runway < RULES.runwayMax, "running drains Runway");
 
   const m2 = makeMatch();

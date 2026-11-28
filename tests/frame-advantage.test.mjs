@@ -49,3 +49,17 @@ for (const key of ["lp", "hp", "lk", "hk"]) {
 test("Sam's jab is +1 on block, inside the roster doc's jab class (+1 to +3)", () => {
   assert.equal(advantage(sam, "lp", true), 1);
 });
+
+test("ground lights lose their idle tail; heavies and specials keep authored frame data", () => {
+  const lp = sam.normals.lp;
+  assert.equal(lp.recovery, 8, "authored 11 minus the 3-frame string gap");
+  assert.equal(lp.blockstun, 10);
+  assert.equal(lp.hitstun, 13);
+  assert.equal(lp.hitstop, 6);
+  assert.equal(lp.startup, 6);
+  assert.equal(sam.normals.hp.recovery, 20, "a heavy's recovery is the authored number");
+  assert.equal(sam.normals.hp.hitstop, 11);
+  assert.equal(sam.moves.get("prompt_burst").startup, 15);
+  assert.equal(sam.moves.get("event_horizon").startup, 5);
+  assert.equal(sam.moves.get("event_horizon").recovery, 36);
+});
