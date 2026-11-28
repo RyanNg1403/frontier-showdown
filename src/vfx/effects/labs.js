@@ -203,6 +203,16 @@ const templates = {
       const x = fx.x + fx.dir * dx;
       const y = fx.y + dy;
       drawParts(p, fx.parts);
+      // A compact shot (Prompt Burst) is one bubble the size of its hitbox.
+      // The knot of rings reads as a portal and covers the opponent.
+      if (fx.opts.compact) {
+        const rad = Math.min(m, 44) * 0.48;
+        p.disc(x - fx.dir * rad * 0.55, y, rad * 0.45, c[2], 0.35);
+        p.disc(x, y, rad, c[2], 0.95);
+        p.disc(x - fx.dir * rad * 0.15, y - rad * 0.2, rad * 0.38, c[0], 0.85);
+        p.ring(x, y, rad, c[1], 2, 0.75);
+        return;
+      }
       if (fx.t < 0.1) {
         const k = fx.t / 0.1;
         const ox = fx.ox + fx.dir * dx;
@@ -568,8 +578,8 @@ const templates = {
       if (fx.t < fx.life * 0.7) {
         for (let i = 0; i < 2; i += 1) {
           const ang = fx.rand() * TAU;
-          const r = 140 + fx.rand() * 80;
-          fx.parts.push(particle({ x: fx.x + Math.cos(ang) * r, y: fx.y + Math.sin(ang) * r * 0.7, ang, r, life: 0.5, size: 2 + Math.floor(fx.rand() * 3), color: fx.colors[Math.floor(fx.rand() * 3)] }));
+          const r = 28 + fx.rand() * 22;
+          fx.parts.push(particle({ x: fx.x + Math.cos(ang) * r, y: fx.y + Math.sin(ang) * r * 0.7, ang, r, life: 0.5, size: 2 + Math.floor(fx.rand() * 2), color: fx.colors[Math.floor(fx.rand() * 3)] }));
         }
       } else if (!fx.popped) {
         fx.popped = true;
@@ -589,8 +599,8 @@ const templates = {
       const c = fx.colors;
       const k = Math.min(1, fx.t / (fx.life * 0.7));
       if (k < 1) {
-        drawMotif(p, "whirl", fx.x, fx.y, lerp(40, 110, Math.sin(k * Math.PI)), fx.t, c, 1);
-        p.stamp(fx.orb, fx.x, fx.y, { scale: lerp(0.6, 1.3, k), rot: fx.t * 10 });
+        drawMotif(p, "whirl", fx.x, fx.y, lerp(16, 42, Math.sin(k * Math.PI)), fx.t, c, 1);
+        p.stamp(fx.orb, fx.x, fx.y, { scale: lerp(0.35, 0.7, k), rot: fx.t * 10 });
       }
       for (const q of fx.parts) p.dot(q.x, q.y, q.size, q.color, 1);
     },

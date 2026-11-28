@@ -1018,7 +1018,7 @@ export class Fighter {
   runTeleport(env, tp) {
     if (this.moveFrame === tp.vanish) {
       this.hidden = true;
-      env.vfx("tag_flash", this.x, this.y - 100, { facing: this.facing, side: this.side, characterId: this.id });
+      env.vfx("lab_cast", this.x, this.y - 110, { facing: this.facing, side: this.side, characterId: this.id });
     }
     if (this.moveFrame === tp.frame) {
       const opp = env.opponent;
@@ -1031,7 +1031,7 @@ export class Fighter {
         this.facing = Math.sign(opp.x - this.x) || this.facing;
       }
       this.hidden = false;
-      env.vfx("tag_flash", this.x, this.y - 100, { facing: this.facing, side: this.side, characterId: this.id });
+      env.vfx("lab_cast", this.x, this.y - 110, { facing: this.facing, side: this.side, characterId: this.id });
     }
   }
 

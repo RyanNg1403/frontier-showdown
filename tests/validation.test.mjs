@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { BTN } from "../src/combat/constants.js";
 import { isLyingPose } from "../src/combat/anim.js";
 import { N, hold, makeMatch, place, play } from "./helpers.mjs";
+import { readFileSync } from "node:fs";
 import sam from "../src/characters/sam.js";
 import dario from "../src/characters/dario.js";
 
@@ -128,6 +129,29 @@ test("a special's voice event is the press tick, and the hit is later", () => {
   hold(m, 80);
   const hit = m.log.find((e) => e.name === "hit");
   assert.ok(hit && hit.frame > press, "the hit is not when the voice starts");
+});
+
+test("Prompt Burst is a compact bubble and Stargate's knee stays on the body", () => {
+  const burst = sam.specials.find((s) => s.id === "prompt_burst");
+  assert.equal(burst.projectile.compact, true);
+  assert.equal(burst.projectile.hitbox.w, 56);
+  assert.equal(burst.vfx, "lab_cast");
+  const gate = sam.specials.find((s) => s.id === "stargate_rush");
+  const box = gate.hitbox;
+  assert.ok(box.x >= -20 && box.x + box.w <= 70, "the knee stays on the torso");
+  assert.ok(box.y <= -140 && box.y + box.h >= -80);
+});
+
+test("Ilya and Jensen crouch heavy kicks do not slide the body between cells", () => {
+  for (const id of ["ilya", "jensen"]) {
+    const atlas = JSON.parse(readFileSync(new URL(`../assets/fighters/${id}/atlas.json`, import.meta.url), "utf8"));
+    const frames = atlas.animations.crouch_heavy_kick.frames;
+    for (let i = 1; i < frames.length - 1; i += 1) {
+      const prev = -frames[i - 1].anchor.x;
+      const left = -frames[i].anchor.x;
+      assert.ok(Math.abs(left - prev) <= 16, `${id} frame ${i} left edge jumped ${left - prev}px`);
+    }
+  }
 });
 
 test("a juggle in the air never shows the flat knockdown pose", () => {

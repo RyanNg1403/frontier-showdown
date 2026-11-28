@@ -334,6 +334,12 @@ export function alignAttackBox(authored, spans, ref) {
   const limbInside = area(limb) > 0 ? intersectionArea(authored, limb) / area(limb) : 0;
   const onSprite = intersectionArea(authored, sprite) / area(authored);
   const limit = expand(sprite, 12);
+  // A torso-sized box that already sits on the sprite should not collapse
+  // onto a tiny protrusion. That was Stargate Rush's speck beside the chest.
+  const kept = clipBox(authored, limit);
+  if (onSprite >= 0.5 && kept && area(limb) < area(authored) * 0.35 && area(kept) / area(authored) >= 0.45) {
+    return roundBox(kept);
+  }
   const reached = extendToTip(authored, spans, forward);
   const clipped = clipBox(reached, limit);
   const overhang = clipped ? 1 - area(clipped) / area(reached) : 1;
