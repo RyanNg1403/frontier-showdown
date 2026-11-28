@@ -87,6 +87,22 @@ test("a released direction is one sample, and a held direction is not cancelled 
   assert.equal(dev.read(0).dir, 6, "the held direction stays; the released opposite does not cancel it");
 });
 
+test("a gamepad button seen only between two polls still fires, and a held button is not delayed", () => {
+  const dev = new InputDevices(fakeWindow());
+  const lp = dev.padBindings.p1.LP[0];
+  dev.pollPad(0, { buttons: [lp] });
+  dev.pollPad(0, { buttons: [] });
+  const tap = dev.read(0);
+  assert.equal(tap.buttons & BTN.LP, BTN.LP, "the button was down at one poll and up at the next");
+  dev.consumeEdges();
+  assert.equal(dev.read(0).buttons & BTN.LP, 0, "that edge does not stay down");
+
+  dev.pollPad(0, { buttons: [lp] });
+  assert.equal(dev.read(0).buttons & BTN.LP, BTN.LP, "a button that is still held is visible on this sample");
+  dev.consumeEdges();
+  assert.equal(dev.read(0).buttons & BTN.LP, BTN.LP, "holding it does not wait an extra sample");
+});
+
 test("bindings are editable at runtime", () => {
   const win = fakeWindow();
   const dev = new InputDevices(win);
