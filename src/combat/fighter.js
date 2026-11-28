@@ -4,6 +4,7 @@ import { DEFAULT_HURTBOXES, DEFAULT_PUSHBOX, toWorld } from "./boxes.js";
 import { LOCOMOTION, attackFrameIndex, cycleFrameIndex, firstLyingFrame, isLyingPose, plantedAnchor, resolveAnim } from "./anim.js";
 import { skillClip, skillDrawPose, skillTravel } from "./skill-clips.js";
 import { alignAttackBox, hurtboxesForFrame, nudgeIfMiss, referenceFor, spansToHurtboxes } from "./silhouette.js";
+import { isSkillSheet } from "../vfx/effects/skill-art.js";
 import { passiveFor } from "./passives.js";
 import { NO_MODS } from "./mechanics/mods.js";
 import { fighterMechanics, moveMechanic } from "./mechanics.js";
@@ -441,20 +442,38 @@ export class Fighter {
     }
     if (move.category === "special" || move.category === "super") {
       const clip = this.skillArt ? skillClip(this.id, move.id) : null;
-      const image = clip ? env.skillImage?.(clip.art) : null;
-      if (image) {
+      const sheet = clip ? env.skillImage?.(clip.art) : null;
+      if (isSkillSheet(sheet)) {
         const owner = this;
         const castFx = move.projectile
-          ? { shape: "grow", x0: 54, y: (move.projectile.offset?.y ?? -140), s0: 0.15, s1: 0.7, spin: clip.fx.spin || 0.4, hold: false, copies: 1, amp: 0, bob: 1, scale: 1, sx: 1, sy: 1 }
+          ? { shape: "grow", x0: 54, y: (move.projectile.offset?.y ?? -140), s0: 0.55, s1: 0.9, spin: clip.fx.spin || 0.4, hold: false, copies: 1, amp: 0, bob: 1, scale: 1, sx: 1, sy: 1 }
           : clip.fx;
         env.vfx("skill_cast", this.x, this.y, {
           characterId: this.id,
           moveId: move.id,
-          image,
+          image: sheet,
           fx: castFx,
           dir: this.facing,
-          life: move.projectile ? 0.32 : Math.max(0.45, move.total / 60),
-          follow: () => ({ x: owner.x, y: owner.y, facing: owner.facing }),
+          life: move.projectile ? Math.max(0.45, move.startup / 60) : Math.max(0.45, move.total / 60),
+          follow: () => {
+            const m = owner.move;
+            const frame = owner.moveFrame || 1;
+            let phase = "recovery";
+            let u = 1;
+            if (m && owner.state === "attack") {
+              if (frame < m.startup) {
+                phase = "windup";
+                u = frame / Math.max(1, m.startup);
+              } else if (frame < m.startup + m.active) {
+                phase = "travel";
+                u = (frame - m.startup) / Math.max(1, m.active);
+              } else {
+                phase = "recovery";
+                u = (frame - m.startup - m.active) / Math.max(1, m.recovery);
+              }
+            }
+            return { x: owner.x, y: owner.y, facing: owner.facing, phase, u };
+          },
         });
       } else {
         env.vfx("special_cast", this.x + this.facing * 50, this.y - 120, { characterId: this.id, moveId: move.id, vfx: move.vfx, palette: this.def.palette });

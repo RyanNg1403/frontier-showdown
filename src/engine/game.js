@@ -16,7 +16,7 @@ import { mountFallbackUI } from "./fallback-ui.js";
 import { drawMechanics, drawMechProjectile } from "./mechanics-render.js";
 import { adaptVfx } from "./vfx-adapter.js";
 import { skillClip } from "../combat/skill-clips.js";
-import { drawSkillProjectile } from "../vfx/effects/skill-art.js";
+import { drawSkillProjectile, isSkillSheet } from "../vfx/effects/skill-art.js";
 import { loadSkillArt } from "../vfx/skill-images.js";
 import { SCREEN_MUSIC, applyUiSettings, decorateEvent, decorateSnapshot, normalizeMatchConfig, uiRoster, uiStages } from "./ui-adapter.js";
 import { adaptStageDef, listModuleStages, stageCamera } from "./stage-adapter.js";
@@ -404,7 +404,8 @@ export async function createGame({ canvas, uiRoot, modules: preloaded = null, ma
   function skillPicture(ownerId, moveId) {
     if (!match?.skillArt) return null;
     const art = skillClip(ownerId, moveId)?.art;
-    return art ? skillImages.get(art) || null : null;
+    const sheet = art ? skillImages.get(art) || null : null;
+    return isSkillSheet(sheet) ? sheet : null;
   }
 
   function step() {
