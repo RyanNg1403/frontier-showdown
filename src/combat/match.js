@@ -21,7 +21,7 @@ export class Match {
    * @param {Map<string, object>} [opts.atlases]
    * @param {{left:number, right:number}} [opts.bounds]
    */
-  constructor({ mode = "1v1", sides, atlases = new Map(), bounds, roundsToWin = RULES.roundsToWin, timer = null, stage = "default", emit = () => {}, seed = 7, skipIntro = false, backBlocks = false } = {}) {
+  constructor({ mode = "1v1", sides, atlases = new Map(), bounds, roundsToWin = RULES.roundsToWin, timer = null, stage = "default", emit = () => {}, seed = 7, skipIntro = false, backBlocks = false, skillArt = false, skillImages = null } = {}) {
     this.mode = mode;
     this.tagMode = mode === "2v2";
     this.backBlocks = backBlocks;
@@ -33,6 +33,8 @@ export class Match {
     this.emitFn = emit;
     this.rng = createRng(seed);
     this.skipIntro = skipIntro;
+    this.skillArt = Boolean(skillArt);
+    this.skillImages = skillImages instanceof Map ? skillImages : new Map();
     this.sides = sides.map((s, side) => ({
       side,
       control: s.control || "human",
@@ -368,9 +370,11 @@ export class Match {
     env.canAct = isPoint ? this.canAct(f.side) : f.assistMode;
     env.frame = this.frame;
     env.match = this;
-    env.bounds = this.bounds;
-    env.backBlocks = this.backBlocks;
-    return env;
+        env.bounds = this.bounds;
+        env.backBlocks = this.backBlocks;
+        env.skillArt = Boolean(this.skillArt);
+        env.skillImage = (artId) => this.skillImages.get(artId) || null;
+        return env;
   }
 
   threatNear(self) {

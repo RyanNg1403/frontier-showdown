@@ -2,6 +2,7 @@ import { ATTACK_BUTTONS, BTN, DT, PHYS, RULES } from "./constants.js";
 import { isBack, isDown, isFwd, isUp, matchDoubleTap, matchMotion } from "./input.js";
 import { DEFAULT_HURTBOXES, DEFAULT_PUSHBOX, toWorld } from "./boxes.js";
 import { LOCOMOTION, attackFrameIndex, cycleFrameIndex, firstLyingFrame, isLyingPose, resolveAnim } from "./anim.js";
+import { skillClip, skillDrawPose, skillTravel } from "./skill-clips.js";
 import { passiveFor } from "./passives.js";
 import { NO_MODS } from "./mechanics/mods.js";
 import { fighterMechanics, moveMechanic } from "./mechanics.js";
@@ -272,6 +273,12 @@ export class Fighter {
   }
 
   frameIndex() {
+    const pose = skillDrawPose(this);
+    if (pose && this.atlas) {
+      const name = resolveAnim(this.atlas, pose.anim);
+      const posed = this.atlas.animations?.[name];
+      if (posed?.frames?.length) return pose.frame(posed.frames.length);
+    }
     const name = this.drawAnim;
     const def = this.atlas?.animations?.[name];
     if (!def) return 0;
@@ -295,7 +302,9 @@ export class Fighter {
   }
 
   get atlasFrame() {
-    const def = this.atlas?.animations?.[this.drawAnim];
+    const pose = skillDrawPose(this);
+    const name = pose && this.atlas ? resolveAnim(this.atlas, pose.anim) : this.drawAnim;
+    const def = this.atlas?.animations?.[name];
     return def ? def.frames[this.frameIndex()] : null;
   }
 
@@ -371,6 +380,7 @@ export class Fighter {
   }
 
   startMove(move, env, { cancel = false } = {}) {
+    if (env.skillArt !== undefined) this.skillArt = Boolean(env.skillArt);
     if (move.category === "super") {
       if (env.team.meter >= move.meterCost) {
         env.team.meter -= move.meterCost;
@@ -385,7 +395,25 @@ export class Fighter {
       env.emit("special", { fighter: this.id, side: this.side, moveId: move.id, name: move.name, button: move.button, assist: this.assistMode, x: this.x });
     }
     if (move.category === "special" || move.category === "super") {
-      env.vfx("special_cast", this.x + this.facing * 50, this.y - 120, { characterId: this.id, moveId: move.id, vfx: move.vfx, palette: this.def.palette });
+      const clip = this.skillArt ? skillClip(this.id, move.id) : null;
+      const image = clip ? env.skillImage?.(clip.art) : null;
+      if (image) {
+        const owner = this;
+        const castFx = move.projectile
+          ? { shape: "grow", x0: 54, y: (move.projectile.offset?.y ?? -140), s0: 0.15, s1: 0.7, spin: clip.fx.spin || 0.4, hold: false, copies: 1, amp: 0, bob: 1, scale: 1, sx: 1, sy: 1 }
+          : clip.fx;
+        env.vfx("skill_cast", this.x, this.y, {
+          characterId: this.id,
+          moveId: move.id,
+          image,
+          fx: castFx,
+          dir: this.facing,
+          life: move.projectile ? 0.32 : Math.max(0.45, move.total / 60),
+          follow: () => ({ x: owner.x, y: owner.y, facing: owner.facing }),
+        });
+      } else {
+        env.vfx("special_cast", this.x + this.facing * 50, this.y - 120, { characterId: this.id, moveId: move.id, vfx: move.vfx, palette: this.def.palette });
+      }
     }
     env.input?.consume();
     this.chainCount = cancel && this.move?.id === move.id ? this.chainCount + 1 : 1;
@@ -412,6 +440,7 @@ export class Fighter {
   // ------------------------------------------------------------------ per-frame update
 
   update(env) {
+    this.skillArt = Boolean(env.skillArt);
     if (this.hitstop > 0) {
       this.hitstop -= 1;
       if (this.state === "attack" && this.connected && !this.pendingMove && env.canAct) {
@@ -862,6 +891,11 @@ export class Fighter {
     if (v) {
       if (v.vx !== undefined) this.vx = v.vx * this.facing;
       if (v.vy !== undefined) this.vy = v.vy;
+    }
+    const extra = skillTravel(this);
+    if (extra) {
+      if (extra.vx) this.vx = ((v?.vx !== undefined ? v.vx : 0) + extra.vx) * this.facing;
+      if (extra.vy) this.vy = (v?.vy !== undefined ? v.vy : 0) + extra.vy;
     }
     if (m.teleport) this.runTeleport(env, m.teleport);
     moveMechanic(m)?.onFrame?.(this, m, env);

@@ -15,6 +15,9 @@ import { createFallbackVfx, drawBarrier, drawDebug, drawFallbackHud, drawFallbac
 import { mountFallbackUI } from "./fallback-ui.js";
 import { drawMechanics, drawMechProjectile } from "./mechanics-render.js";
 import { adaptVfx } from "./vfx-adapter.js";
+import { skillClip } from "../combat/skill-clips.js";
+import { drawSkillProjectile } from "../vfx/effects/skill-art.js";
+import { loadSkillArt } from "../vfx/skill-images.js";
 import { SCREEN_MUSIC, applyUiSettings, decorateEvent, decorateSnapshot, normalizeMatchConfig, uiRoster, uiStages } from "./ui-adapter.js";
 import { adaptStageDef, listModuleStages, stageCamera } from "./stage-adapter.js";
 
@@ -67,6 +70,7 @@ export async function createGame({ canvas, uiRoot, modules: preloaded = null, ma
   /** Fighter ids whose atlases the current match holds a reference to. */
   let heldAtlases = [];
 
+  const skillImages = await loadSkillArt(assetUrl("assets/vfx/skills/").split("?")[0]).catch(() => new Map());
   const fallbackVfx = createFallbackVfx();
   let vfx = fallbackVfx;
   if (modules.vfx) {
@@ -281,6 +285,8 @@ export async function createGame({ canvas, uiRoot, modules: preloaded = null, ma
       atlases: new Map(ids.map((id) => [id, atlasMap.get(id)]).filter(([, a]) => a)),
       emit: onMatchEvent,
       seed: (Date.now() & 0xffff) | 1,
+      skillArt: Boolean(uiOptions.gameplay?.improvedSkillArt),
+      skillImages,
       sides: sides.map((s, i) => ({
         team: s.team.map((id) => charMap.get(id)),
         control: s.control,
@@ -392,8 +398,15 @@ export async function createGame({ canvas, uiRoot, modules: preloaded = null, ma
     if (code === "F1") debug = !debug;
   });
 
+  function skillPicture(ownerId, moveId) {
+    if (!match?.skillArt) return null;
+    const art = skillClip(ownerId, moveId)?.art;
+    return art ? skillImages.get(art) || null : null;
+  }
+
   function step() {
     if ((devices.startPressed(0) || devices.startPressed(1)) && !uiMounted) togglePause();
+    if (match) match.skillArt = Boolean(uiOptions.gameplay?.improvedSkillArt);
     if (!match || paused) {
       loop.timeScale = 1;
       return;
@@ -408,7 +421,7 @@ export async function createGame({ canvas, uiRoot, modules: preloaded = null, ma
     if (match.shakeFrames > lastShake && helpers?.shake && uiOptions.screenShake) vfxCall(() => helpers.shake(Math.min(12, match.shakeFrames), match.shakeFrames));
     lastShake = match.shakeFrames;
     if (vfx.syncProjectiles) {
-      vfxCall(() => vfx.syncProjectiles(match.projectiles.filter((p) => !p.def.mech?.look).map((p) => ({ id: p.id, x: p.x, y: p.y, facing: p.facing, labId: p.owner.def.labId, scale: p.category === "super" ? 1.6 : 1, hitbox: p.def.hitbox }))));
+      vfxCall(() => vfx.syncProjectiles(match.projectiles.filter((p) => !p.def.mech?.look && !skillPicture(p.ownerId, p.moveId)).map((p) => ({ id: p.id, x: p.x, y: p.y, facing: p.facing, labId: p.owner.def.labId, scale: p.category === "super" ? 1.6 : 1, hitbox: p.def.hitbox }))));
     }
     const targets = [match.point(0), match.point(1)].filter((f) => f.onField && f.state !== "bench");
     const offset = helpers?.getShakeOffset ? vfxCall(() => helpers.getShakeOffset()) : null;
@@ -514,7 +527,14 @@ export async function createGame({ canvas, uiRoot, modules: preloaded = null, ma
       drawMechanics(ctx, match, t, "front");
       ctx.restore();
       const now = performance.now();
+      const skillCam = { x: camera.centerX - VIEW_W / 2 / camera.zoom, y: camera.centerY - VIEW_H / 2 / camera.zoom, zoom: camera.zoom };
       for (const p of match.projectiles) {
+        const picture = skillPicture(p.ownerId, p.moveId);
+        if (picture) {
+          const spec = skillClip(p.ownerId, p.moveId)?.fx;
+          if (spec) drawSkillProjectile(ctx, skillCam, picture, p, spec);
+          continue;
+        }
         const view = { id: p.id, x: p.x, y: p.y, vx: p.vx, facing: p.facing, vfx: p.vfx, ownerId: p.ownerId, side: p.side, age: p.age, palette: p.palette };
         let drawn = drawMechProjectile(ctx, camera, p, now);
         if (!drawn && vfx.drawProjectile) {
