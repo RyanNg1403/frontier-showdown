@@ -93,8 +93,11 @@ async function boot() {
     progress.restoreMenus(game.ui);
     const loaderGone = loading.hide();
     if (manifest?.build) registerServiceWorker(new URL("sw.js", SITE_ROOT), SITE_ROOT.pathname);
-    const params = new URLSearchParams(location.search);
-    if (params.has("quick")) await quickStart(game, params);
+  const params = new URLSearchParams(location.search);
+  if (params.has("skillart") && game.ui?.settings) {
+    game.ui.settings.set("gameplay.improvedSkillArt", params.get("skillart") !== "0");
+  }
+  if (params.has("quick")) await quickStart(game, params);
     else {
       await loaderGone;
       await offerResume(game, progress);

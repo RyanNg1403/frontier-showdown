@@ -18,6 +18,7 @@ import { dustEffects } from "./effects/dust.js";
 import { motionEffects } from "./effects/motion.js";
 import { cinematicEffects } from "./effects/cinematic.js";
 import { labEffects, LABS, LAB_IDS } from "./effects/labs.js";
+import { skillEffects } from "./effects/skill-art.js";
 
 export { LABS, LAB_IDS };
 export { createFrameEventRouter, inferFootfallEvents, DUST_EVENT_TYPES } from "./frame-events.js";
@@ -29,7 +30,7 @@ export function registerEffect(type, def) {
   REGISTRY.set(type, def);
 }
 
-for (const family of [impactEffects, dustEffects, motionEffects, cinematicEffects, labEffects]) {
+for (const family of [impactEffects, dustEffects, motionEffects, cinematicEffects, labEffects, skillEffects]) {
   for (const [type, def] of Object.entries(family)) registerEffect(type, def);
 }
 

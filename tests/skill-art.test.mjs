@@ -1,0 +1,101 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { allSkillClips, clipSignature, skillClip, skillDrawPose, skillTravel } from "../src/combat/skill-clips.js";
+import { loadAllCharacters, discoverCharacters } from "../src/characters/index.js";
+import { BTN, N, hold, makeMatch, place, tap } from "./helpers.mjs";
+
+const roster = await discoverCharacters();
+const characters = await loadAllCharacters(roster.ids);
+
+test("every special and super has its own improved clip", () => {
+  const missing = [];
+  for (const c of characters) {
+    for (const move of [...c.specials, c.super]) {
+      if (!skillClip(c.id, move.id)) missing.push(`${c.id}:${move.id}`);
+    }
+  }
+  assert.deepEqual(missing, []);
+});
+
+test("improved clips do not share a motion", () => {
+  const seen = new Map();
+  const poses = new Map();
+  for (const clip of allSkillClips()) {
+    const sig = clipSignature(clip);
+    assert.equal(seen.has(sig), false, `${clip.key} repeats ${seen.get(sig)}`);
+    seen.set(sig, clip.key);
+    const pose = [clip.windup, clip.active, clip.recover, clip.fx.shape].join("/");
+    assert.equal(poses.has(pose), false, `${clip.key} shares ${pose} with ${poses.get(pose)}`);
+    poses.set(pose, clip.key);
+    assert.notEqual(clip.windup, clip.recover, `${clip.key} wind-up and recovery are the same pose`);
+  }
+});
+
+test("improved poses stay off unless the setting is on, and a missing clip stays on the original move", () => {
+  const m = makeMatch();
+  const f = m.point(0);
+  f.state = "attack";
+  f.move = f.def.moves.get("prompt_burst");
+  f.moveFrame = 4;
+  f.skillArt = false;
+  assert.equal(skillDrawPose(f), null);
+  assert.equal(skillTravel(f), null);
+  f.skillArt = true;
+  const pose = skillDrawPose(f);
+  assert.equal(pose.anim, "crouch");
+  assert.ok(skillTravel(f));
+  f.move = f.def.moves.get("lp");
+  assert.equal(skillDrawPose(f), null);
+  assert.equal(skillTravel(f), null);
+});
+
+test("turning improved skill art on changes travel and leaves it unchanged when off", () => {
+  const off = makeMatch();
+  place(off, -180, 180);
+  tap(off, 0, BTN.LP); // not a special
+  const specialOff = makeMatch();
+  place(specialOff, -180, 180);
+  specialOff.point(0).startMove(specialOff.point(0).def.moves.get("prompt_burst"), specialOff.envFor(specialOff.point(0)));
+  hold(specialOff, 8);
+  const xOff = specialOff.point(0).x;
+
+  const on = makeMatch({ skillArt: true });
+  place(on, -180, 180);
+  const fighter = on.point(0);
+  fighter.skillArt = true;
+  fighter.startMove(fighter.def.moves.get("prompt_burst"), on.envFor(fighter));
+  hold(on, 8);
+  assert.ok(on.point(0).x - xOff > 8, `expected a forward step, got ${on.point(0).x} vs ${xOff}`);
+
+  const still = makeMatch();
+  place(still, -180, 180);
+  still.point(0).startMove(still.point(0).def.moves.get("prompt_burst"), still.envFor(still.point(0)));
+  hold(still, 8);
+  assert.equal(still.point(0).x, xOff);
+});
+
+test("a loaded picture replaces the cast effect, and a missing picture keeps the original", () => {
+  const bare = makeMatch({ skillArt: true });
+  place(bare, -180, 180);
+  const a = bare.point(0);
+  a.skillArt = true;
+  a.startMove(a.def.moves.get("prompt_burst"), bare.envFor(a));
+  const cast = bare.log.filter((e) => e.name === "vfx").map((e) => e.payload.type);
+  assert.ok(cast.includes("special_cast"));
+  assert.equal(cast.includes("skill_cast"), false);
+
+  const images = new Map([["sam-prompt-burst", { width: 8, height: 8 }]]);
+  const dressed = makeMatch({ skillArt: true, skillImages: images });
+  place(dressed, -180, 180);
+  const b = dressed.point(0);
+  b.skillArt = true;
+  b.startMove(b.def.moves.get("prompt_burst"), dressed.envFor(b));
+  const types = dressed.log.filter((e) => e.name === "vfx").map((e) => e.payload.type);
+  assert.ok(types.includes("skill_cast"));
+  assert.equal(types.includes("special_cast"), false);
+});
+
+test("settings default leaves improved skill art off", async () => {
+  const { DEFAULT_SETTINGS } = await import("../src/ui/core/settings.js");
+  assert.equal(DEFAULT_SETTINGS.gameplay.improvedSkillArt, false);
+});

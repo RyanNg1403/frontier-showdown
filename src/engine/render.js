@@ -1,5 +1,6 @@
 import { drawPlaceholder } from "./placeholder.js";
 import { plantedAnchor } from "../combat/anim.js";
+import { skillDrawPose } from "../combat/skill-clips.js";
 import { toWorld } from "../combat/boxes.js";
 import { VIEW_H, VIEW_W } from "./camera.js";
 
@@ -21,6 +22,12 @@ export function drawFighter(ctx, f) {
     });
     ctx.translate(Math.round(f.x + shake), Math.round(f.y));
     ctx.scale(f.facing, 1);
+    const pose = skillDrawPose(f);
+    if (pose) {
+      ctx.translate(pose.reach, pose.bob);
+      ctx.rotate(pose.lean);
+      ctx.scale(pose.sx, pose.sy);
+    }
     if (!packed) ctx.drawImage(atlas.image, frame.x, frame.y, frame.w, frame.h, -anchor.x, -anchor.y, frame.w, frame.h);
     else if (!packed.empty) ctx.drawImage(packed.img, packed.x, packed.y, packed.w, packed.h, packed.dx - anchor.x, packed.dy - anchor.y, packed.dw, packed.dh);
   } else {
