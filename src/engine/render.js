@@ -16,7 +16,7 @@ export function drawFighter(ctx, f) {
   if (f.invulnFrames > 0 && f.invulnFrames % 4 < 2) ctx.globalAlpha *= 0.6;
   if (frame && (packed || atlas.image)) {
     const anchor = plantedAnchor(frame.anchor || atlas.anchor, frame, {
-      anim: f.drawAnim,
+      anim: f.visibleAnim || f.drawAnim,
       grounded: f.y >= (f.floorY || 0) - 4,
       hover: Boolean(f.airborne || f.move?.mechanic === "low-profile-slide"),
     });

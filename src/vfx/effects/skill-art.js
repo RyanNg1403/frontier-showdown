@@ -134,22 +134,41 @@ export function sheetFrame(sheet, phase, u = 0) {
   return sheet.frames[i] || sheet.frames[start] || null;
 }
 
+/** Longest side of a sheet frame, in world pixels. Tall cells must not become stage beams. */
+export const SKILL_ART_MAX = 168;
+
+export function sheetDrawSize(image, pose = {}) {
+  const w = Math.max(1, image?.width || 1);
+  const h = Math.max(1, image?.height || 1);
+  const s = clamp(pose.s ?? 1, 0.78, 1.05);
+  const sx = clamp(pose.sx ?? 1, 0.6, 1.2);
+  const sy = clamp(pose.sy ?? 1, 0.6, 1.2);
+  const fit = (SKILL_ART_MAX * s) / Math.max(w, h);
+  let dw = w * fit * sx;
+  let dh = h * fit * sy;
+  const cap = SKILL_ART_MAX * 1.05;
+  const over = Math.max(dw, dh) / cap;
+  if (over > 1) {
+    dw /= over;
+    dh /= over;
+  }
+  return { w: dw, h: dh };
+}
+
 /** Draw one processed effect sprite. `cam` is a normalized camera ({x, y} top-left). */
 export function drawSkillPicture(ctx, cam, image, x, y, pose) {
   if (!image || !pose || pose.a <= 0.02) return;
   const zoom = cam.zoom || 1;
+  const size = sheetDrawSize(image, pose);
   const sx = (x - cam.x) * zoom;
   const sy = (y - cam.y) * zoom;
-  const base = 210 * pose.s * zoom;
-  const aspect = image.height && image.width ? image.height / image.width : 1;
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
   ctx.translate(Math.round(sx), Math.round(sy));
   ctx.rotate(pose.rot || 0);
-  ctx.scale(pose.sx || 1, pose.sy || 1);
   ctx.globalAlpha = pose.a;
-  ctx.drawImage(image, -base / 2, -(base * aspect) / 2, base, base * aspect);
+  ctx.drawImage(image, -(size.w * zoom) / 2, -(size.h * zoom) / 2, size.w * zoom, size.h * zoom);
   ctx.restore();
 }
 

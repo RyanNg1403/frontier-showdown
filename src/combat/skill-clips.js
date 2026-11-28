@@ -221,11 +221,11 @@ export function skillDrawPose(f) {
       const count = Math.max(1, n);
       return Math.max(0, Math.min(count - 1, Math.floor(Math.max(0, Math.min(0.999, u)) * count)));
     },
-    lean: mix(clip.lean, from, to, t) * Math.PI / 180,
+    lean: Math.max(-9, Math.min(9, mix(clip.lean, from, to, t))) * Math.PI / 180,
     bob: mix(clip.bob, from, to, t),
     sy: mix(clip.sy, from, to, t),
     sx: mix(clip.sx, from, to, t),
-    reach: mix(clip.reach, from, to, t),
+    reach: Math.max(-14, Math.min(14, mix(clip.reach, from, to, t))),
   };
 }
 
