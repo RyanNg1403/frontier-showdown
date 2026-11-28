@@ -53,6 +53,29 @@ test("a tap released between samples starts the move on the next tick, and a hel
   win.key("keyup", "KeyU");
 });
 
+test("a gamepad button seen only between two steps starts the move on the next tick", () => {
+  const dev = new InputDevices(fakeWindow());
+  const lp = dev.padBindings.p1.LP[0];
+  const m = match();
+  dev.pollPad(0, { buttons: [lp] });
+  dev.pollPad(0, { buttons: [] });
+  const input = dev.read(0);
+  dev.consumeEdges();
+  m.step([input, N]);
+  assert.equal(input.buttons & BTN.LP, BTN.LP);
+  assert.equal(m.point(0).state, "attack");
+  assert.equal(m.point(0).move.id, "lp");
+  assert.equal(m.point(0).moveFrame, 1);
+
+  const held = match();
+  dev.pollPad(0, { buttons: [lp] });
+  const press = dev.read(0);
+  dev.consumeEdges();
+  held.step([press, N]);
+  assert.equal(held.point(0).moveFrame, 1, "a pad button that stays down is not delayed");
+  assert.equal(dev.read(0).buttons & BTN.LP, BTN.LP);
+});
+
 test("quarter-circles still need their directions across samples", () => {
   const win = fakeWindow();
   const dev = new InputDevices(win);
