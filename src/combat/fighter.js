@@ -122,6 +122,7 @@ export class Fighter {
     this.pendingLanding = null;
     this.jumpDir = 0;
     this.runJump = false;
+    this.jumpBufferFrame = 0;
     this.hidden = false;
     this.aslLevel = 0;
     this.damageMul = 1;
@@ -658,14 +659,14 @@ export class Fighter {
   }
 
   /** Find the move the current inputs ask for. `filter` restricts to cancel targets. */
-  pickMove(env, { filter = null, normals = true, throws = true } = {}) {
+  pickMove(env, { filter = null, normals = true, throws = true, window = RULES.bufferFrames, notBefore = 0 } = {}) {
     const b = env.input;
     if (!b) return null;
     const def = this.def;
     const air = this.airborne;
     const sup = def.super;
     if (sup && (!air || sup.air) && this.allowedBy(filter, sup) && this.canSuper(env, sup)) {
-      const age = matchMotion(b, sup.motion, this.facing);
+      const age = matchMotion(b, sup.motion, this.facing, window, notBefore);
       if (age >= 0) return sup;
     }
     for (const sp of def.specialsByRank) {
@@ -673,12 +674,12 @@ export class Fighter {
       if (air && sp.groundOnly) continue;
       if (!this.allowedBy(filter, sp)) continue;
       if (sp.projectile && env.hasProjectile?.(this)) continue;
-      const age = matchMotion(b, sp.motion, this.facing);
+      const age = matchMotion(b, sp.motion, this.facing, window, notBefore);
       if (age >= 0) return this.variantFor(sp, b, age);
     }
     if (throws && !air && !filter && this.throwInput(b)) return def.throw;
     if (!normals) return null;
-    const press = b.findPress(ATTACK_BUTTONS);
+    const press = b.findPress(ATTACK_BUTTONS, window, notBefore);
     if (!press) return null;
     const d = b.dir(this.facing);
     for (const [bit, key] of NORMAL_BY_BUTTON) {
@@ -706,6 +707,42 @@ export class Fighter {
     if (!move) return false;
     this.startMove(move, env, { cancel: Boolean(opts?.filter) });
     return true;
+  }
+
+  /**
+   * Leave the ground. A button pressed with the jump, or during the squat, is kept until this
+   * tick: the air attack starts now, not one frame later and not discarded by the 3-frame buffer.
+   */
+  launchJump(env) {
+    const stats = this.def.stats;
+    const g = PHYS.gravity * (stats.weight || 1);
+    this.vy = -Math.sqrt(2 * g * stats.jumpHeight);
+    const run = this.runJump ? 1.45 : 1;
+    this.vx = (this.jumpDir || 0) * this.facing * PHYS.jumpSpeedX * run;
+    this.runJump = false;
+    this.airAttackUsed = false;
+    this.setState("jump");
+    this.y = this.floorY - 0.02;
+    env.emit("jump", { fighter: this.id, side: this.side, x: this.x });
+    env.vfx("dust_jump", this.x, 0, { facing: this.facing, side: this.side });
+    if (env.canAct) this.tryAct(env, { throws: false, window: 8, notBefore: this.jumpBufferFrame || 0 });
+  }
+
+  /** Up starts the jump on this tick. A ground normal on that tick is saved for the first airborne tick. */
+  beginJump(env, dir, { run = false } = {}) {
+    const b = env.input;
+    if (b && env.match?.phase !== "finish") {
+      if (this.tryAct(env, { normals: false, throws: false })) return;
+      if (!run && this.throwInput(b)) {
+        this.startMove(this.def.throw, env);
+        return;
+      }
+    }
+    this.jumpBufferFrame = b ? b.frame : 0;
+    this.jumpDir = dir;
+    this.runJump = run;
+    this.vx = 0;
+    this.setState("jump_start");
   }
 
   findCancel(env) {
@@ -798,6 +835,11 @@ export class Fighter {
       this.setNeutral("idle");
       return;
     }
+    const d = b.dir(this.facing);
+    if (isUp(d)) {
+      this.beginJump(env, d === 9 ? 1 : d === 7 ? -1 : 0);
+      return;
+    }
     if (this.tryAct(env)) return;
     if (!this.mods.noDash && matchDoubleTap(b, 6, this.facing)) {
       b.consume();
@@ -812,13 +854,6 @@ export class Fighter {
       env.emit("dash", { fighter: this.id, side: this.side, x: this.x, dir: -1 });
       this.strikeInvulnFrames = 5;
       env.vfx("dust_dash", this.x, 0, { facing: -this.facing, side: this.side });
-      return;
-    }
-    const d = b.dir(this.facing);
-    if (isUp(d)) {
-      this.jumpDir = d === 9 ? 1 : d === 7 ? -1 : 0;
-      this.vx = 0;
-      this.setState("jump_start");
       return;
     }
     const down = isDown(d);
@@ -857,7 +892,7 @@ export class Fighter {
     const run = this.locomotionSpeed("run");
     const t = this.stateFrame / total;
     this.vx = this.facing * run * (1.05 - 0.55 * t);
-    if (this.stateFrame >= 8 && env.canAct && this.tryAct(env)) return;
+    if (env.canAct && this.tryAct(env)) return;
     if (this.stateFrame >= total) {
       const d = env.input ? env.input.dir(this.facing) : 5;
       if (isFwd(d) && !isDown(d) && env.team.runway > 0 && !this.mods.noDash) {
@@ -872,6 +907,7 @@ export class Fighter {
     const total = 22;
     const speed = this.locomotionSpeed("run") * 1.7;
     this.vx = -this.facing * speed * Math.max(0, 1 - this.stateFrame / total);
+    if (env.canAct && this.tryAct(env)) return;
     if (this.stateFrame >= total) this.toNeutral(env);
   }
 
@@ -882,17 +918,15 @@ export class Fighter {
       this.toNeutral(env);
       return;
     }
-    if (this.tryAct(env)) return;
     const d = b.dir(this.facing);
+    if (isUp(d)) {
+      this.beginJump(env, 1, { run: true });
+      return;
+    }
+    if (this.tryAct(env)) return;
     if (b.held(BTN.BLOCK) && !this.mods.noBlock) {
       this.vx = 0;
       this.setState("block");
-      return;
-    }
-    if (isUp(d)) {
-      this.jumpDir = 1;
-      this.runJump = true;
-      this.setState("jump_start");
       return;
     }
     if (isFwd(d) && !isDown(d) && env.team.runway > 0 && !this.mods.noDash) {
@@ -908,19 +942,8 @@ export class Fighter {
   }
 
   st_jump_start(env) {
-    if (this.stateFrame >= 4) {
-      const stats = this.def.stats;
-      const g = PHYS.gravity * (stats.weight || 1);
-      this.vy = -Math.sqrt(2 * g * stats.jumpHeight);
-      const run = this.runJump ? 1.45 : 1;
-      this.vx = (this.jumpDir || 0) * this.facing * PHYS.jumpSpeedX * run;
-      this.runJump = false;
-      this.airAttackUsed = false;
-      this.setState("jump");
-      this.y = this.floorY - 0.02;
-      env.emit("jump", { fighter: this.id, side: this.side, x: this.x });
-      env.vfx("dust_jump", this.x, 0, { facing: this.facing, side: this.side });
-    }
+    if (env.canAct && this.tryAct(env, { normals: false, throws: false })) return;
+    if (this.stateFrame >= 4) this.launchJump(env);
   }
 
   st_jump(env) {
