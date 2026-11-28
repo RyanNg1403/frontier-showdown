@@ -173,6 +173,7 @@ export function normalizeProjectile(p, startup = 1) {
     spread: Object.freeze(vys),
     gravity: p.gravity ?? 0,
     scale: p.scale ?? 1,
+    compact: Boolean(p.compact),
     mech: p.mech || null,
   });
 }

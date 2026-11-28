@@ -88,10 +88,11 @@ export default defineCharacter({
     {
       id: "prompt_burst", name: "Prompt Burst", input: "QCF+P",
       description: "Fires a teal chat-bubble fireball. LP is slow, HP is fast. Scale Up: Sora Reel, a two-hit film strip that knocks down.",
-      startup: 15, active: 2, recovery: 30, damage: 0, meterGain: 7, vfx: "special_openai",
+      startup: 15, active: 2, recovery: 30, damage: 0, meterGain: 7, vfx: "lab_cast",
       projectile: {
         speed: 360, hitbox: { x: -28, y: -28, w: 56, h: 56 }, offset: { x: 78, y: -140 }, lifetime: 220,
         damage: 55, chip: 7, hitstun: 20, blockstun: 16, knockback: { x: 230 }, vfx: "projectile_openai", meterGain: 8,
+        compact: true,
       },
       variants: { LP: { projectile: { speed: 360 } }, HP: { projectile: { speed: 600 } } },
       scaleUp: { projectile: { damage: 40, hits: 2, hitInterval: 6, knockdown: true, scale: 1.3 } },
@@ -109,7 +110,7 @@ export default defineCharacter({
       id: "stargate_rush", name: "Stargate Rush", input: "QCB+K",
       description: "Steps through a gate and reappears with a knee. LK lands in front, HK lands behind for a cross-up.",
       startup: 16, active: 4, recovery: 26, damage: 75, chip: 8, hitstun: 22, blockstun: 23,
-      hitbox: { x: 10, y: -150, w: 84, h: 100 }, knockback: { x: 300, y: 0 }, level: "mid", meterGain: 8,
+      hitbox: { x: -8, y: -172, w: 64, h: 118 }, knockback: { x: 300, y: 0 }, level: "mid", meterGain: 8,
       teleport: { vanish: 5, frame: 12, to: "front", distance: 78 }, vfx: "lab_vortex",
       variants: { LK: { teleport: { to: "front" } }, HK: { teleport: { to: "behind" } } },
     },
