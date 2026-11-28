@@ -211,6 +211,8 @@ export const dustEffects = {
   dust_knockdown: {
     family: "dust",
     label: "Knockdown",
+    // Behind the body. A front-layer stamp was covering the whole knockdown pose.
+    layer: "back",
     life: 0.95,
     init(fx, vfx) {
       const r = fx.rand;
@@ -225,7 +227,7 @@ export const dustEffects = {
     },
     update: stepDust,
     draw(fx, p) {
-      dstamp(fx, p, "dust.knockdown", fx.x, fx.y - 30, { blend: "normal", scale: lerp(0.9, 1.25, easeOut(Math.min(1, fx.t / 0.35))), scaleY: 0.85, alpha: stampFade(fx, 0.5) });
+      dstamp(fx, p, "dust.knockdown", fx.x, fx.y - 6, { blend: "normal", scale: lerp(0.5, 0.7, easeOut(Math.min(1, fx.t / 0.35))), scaleY: 0.45, alpha: stampFade(fx, 0.32) * 0.65 });
       drawDust(fx, p);
     },
   },

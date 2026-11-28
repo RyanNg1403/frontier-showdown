@@ -1,7 +1,7 @@
 import { ATTACK_BUTTONS, BTN, DT, PHYS, RULES } from "./constants.js";
 import { isBack, isDown, isFwd, isUp, matchDoubleTap, matchMotion } from "./input.js";
 import { DEFAULT_HURTBOXES, DEFAULT_PUSHBOX, toWorld } from "./boxes.js";
-import { LOCOMOTION, attackFrameIndex, cycleFrameIndex, resolveAnim } from "./anim.js";
+import { LOCOMOTION, attackFrameIndex, cycleFrameIndex, firstLyingFrame, isLyingPose, resolveAnim } from "./anim.js";
 import { passiveFor } from "./passives.js";
 import { NO_MODS } from "./mechanics/mods.js";
 import { fighterMechanics, moveMechanic } from "./mechanics.js";
@@ -212,6 +212,7 @@ export class Fighter {
 
   pushbox() {
     const p = this.def.pushbox || DEFAULT_PUSHBOX;
+    if (this.isLying || this.state === "thrown") return p.down || DEFAULT_PUSHBOX.down;
     if (this.airborne) return p.air || DEFAULT_PUSHBOX.air;
     if (this.crouching) return p.crouch || DEFAULT_PUSHBOX.crouch;
     return p.stand || DEFAULT_PUSHBOX.stand;
@@ -274,10 +275,23 @@ export class Fighter {
     const name = this.drawAnim;
     const def = this.atlas?.animations?.[name];
     if (!def) return 0;
+    let index;
     if (this.state === "attack" && this.move && this.anim.name === this.move.anim) {
-      return attackFrameIndex(def, this.move, this.moveFrame);
+      index = attackFrameIndex(def, this.move, this.moveFrame);
+    } else {
+      index = cycleFrameIndex(def, this.anim.t, name);
     }
-    return cycleFrameIndex(def, this.anim.t, name);
+    // A juggle keeps playing `knockdown`, which ends in the flat ground pose.
+    // Hold the last tumbling cell until the body actually lands.
+    if (this.state === "juggle" && this.y < this.floorY - 2 && def.frames) {
+      const frames = def.frames;
+      if (isLyingPose(frames[index])) {
+        let hold = index;
+        while (hold > 0 && isLyingPose(frames[hold])) hold -= 1;
+        if (!isLyingPose(frames[hold])) return hold;
+      }
+    }
+    return index;
   }
 
   get atlasFrame() {
@@ -478,19 +492,22 @@ export class Fighter {
           env.vfx("dust_land", this.x, 0, { facing: this.facing, side: this.side });
         }
         break;
-      case "juggle":
+      case "juggle": {
         this.vx *= 0.3;
         this.juggleCount = 0;
         this.juggleHits = 0;
         this.juggleLocked = false;
         this.delayedWakeupUsed = false;
         this.setState("knockdown", { keepAnim: true });
+        const lie = firstLyingFrame(this.atlas?.animations?.knockdown?.frames);
+        if (lie > 0) this.anim = { name: "knockdown", t: lie };
         this.knockdownLength = RULES.knockdownFrames;
         this.passiveDef?.onKnockdown?.(this);
         env.emit("knockdown", { fighter: this.id, side: this.side, x: this.x });
         env.vfx("knockdown_impact", this.x, 0, { facing: this.facing, side: this.side, impact });
         env.shake?.(4);
         break;
+      }
       case "ko":
         this.vx *= 0.25;
         env.vfx("knockdown_impact", this.x, 0, { facing: this.facing, side: this.side, impact });

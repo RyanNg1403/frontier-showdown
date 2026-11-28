@@ -47,6 +47,7 @@ export const DEFAULT_PUSHBOX = Object.freeze({
   stand: { w: 64, h: 180 },
   crouch: { w: 68, h: 120 },
   air: { w: 54, h: 140 },
+  down: { w: 148, h: 46 },
 });
 
 /**

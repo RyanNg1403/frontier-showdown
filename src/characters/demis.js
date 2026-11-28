@@ -129,7 +129,9 @@ export default defineCharacter({
     id: "promptable_world_event", name: "Promptable World Event", input: "QCF,QCF+HP", meterCost: 300, freeze: 30,
     description: "Breakthrough. Demis speaks a prompt and the stage regenerates into a Genie-style world: chess pieces rain, a Go board tilts and an Atari brick wall slams in.",
     startup: 9, active: 30, recovery: 52, damage: 66, chip: 13, hitstun: 24, blockstun: 10, hits: 5, hitInterval: 6,
-    hitbox: { x: 20, y: -280, w: 380, h: 280 }, knockback: { x: 140 }, level: "mid", meterGain: 0,
+    // Matches the composed world_event (beam, pillar, bursts). The old box was a
+    // full-body rectangle the fallback lab beam never filled.
+    hitbox: { x: 12, y: -250, w: 340, h: 240 }, knockback: { x: 140 }, level: "mid", meterGain: 0,
     invuln: { from: 1, to: 9, type: "all" }, lastHit: { knockback: { x: 380, y: 900 }, knockdown: true }, hitstop: 9,
     vfx: "world_event",
   },

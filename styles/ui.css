@@ -814,6 +814,7 @@
 @keyframes fs-combo-pop { 0% { transform: scale(1.45); } }
 
 .fs-callout { position: absolute; top: 142px; opacity: 0; pointer-events: none; }
+.fs-hud[data-mode="2v2"] .fs-callout { top: 204px; }
 .fs-callout.is-p1 { left: 110px; }
 .fs-callout.is-p2 { right: 110px; text-align: right; }
 .fs-callout.is-showing { animation: fs-callout 1.7s var(--fs-ease-out) both; }
@@ -825,6 +826,8 @@
 .fs-callout__item.is-tag small { color: var(--fs-gold); }
 .fs-callout__item.is-partner { border-color: var(--fs-gold); }
 .fs-callout__item.is-partner small { color: var(--fs-gold); }
+.fs-callout__item.is-assist { border-color: var(--fs-gold); }
+.fs-callout__item.is-assist small { color: var(--fs-gold); }
 .fs-callout__item em { display: block; font-family: var(--fs-body); font-size: 15px; font-style: normal; font-weight: 600; letter-spacing: 0.06em; color: var(--fs-ink-dim); padding-bottom: 2px; }
 @keyframes fs-callout { 0% { opacity: 0; transform: translateY(-10px); } 12%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 

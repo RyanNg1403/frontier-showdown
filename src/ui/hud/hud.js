@@ -370,7 +370,7 @@ export function createHud(rootEl, ui) {
         pulseClass(sides[e.target ?? 1]?.bar.el, "is-hit");
         break;
       case "special":
-        callout(e.side ?? 0, e.name || "Special", "special");
+        callout(e.side ?? 0, e.name || "Special", e.assist ? "assist" : "special");
         break;
       case "super":
         superCinematic(e.side ?? 0, e.name || "Super", e.fighter);
@@ -378,6 +378,11 @@ export function createHud(rootEl, ui) {
       case "tag": {
         const data = ui.fighter(e.to);
         callout(e.side ?? 0, data?.name || "Partner", "tag");
+        break;
+      }
+      case "assist": {
+        const data = ui.fighter(e.fighter);
+        callout(e.side ?? 0, data?.name || "Partner", "assist");
         break;
       }
       case "lastStanding":
