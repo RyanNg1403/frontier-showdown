@@ -88,6 +88,7 @@ export function createSettingsOverlay(ui, params = {}) {
     }
     if (TABS[tab].id === "gameplay") {
       return [
+        { type: "toggle", label: "Show hitboxes", desc: "Training overlay. Green follows the body, red is the attack, yellow is the pushbox. F1 toggles it during a fight. The match plays the same with this off.", get: () => !!v.gameplay.showHitboxes, set: (x) => S.set("gameplay.showHitboxes", x) },
         { type: "choice", label: "CPU difficulty", get: () => v.gameplay.difficulty, set: (x) => S.set("gameplay.difficulty", x),
           options: DIFFICULTIES.map((d) => ({ value: d.id, label: d.label, blurb: d.blurb })) },
         { type: "choice", label: "Round timer", get: () => v.gameplay.roundTime, set: (x) => S.set("gameplay.roundTime", x),
@@ -240,10 +241,16 @@ export function createSettingsOverlay(ui, params = {}) {
   }
 
   render(false);
+  const unsubscribe = S.subscribe((_value, path) => {
+    if (!capturing && path === "gameplay.showHitboxes") render();
+  });
 
   return {
     el,
-    leave() { ui.input.cancelCapture(); },
+    leave() {
+      unsubscribe();
+      ui.input.cancelCapture();
+    },
     input(evt) {
       if (capturing) return;
       switch (evt.action) {

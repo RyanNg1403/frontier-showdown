@@ -16,9 +16,9 @@ self.onmessage = async ({ data }) => {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`${res.status} ${url}`);
     source = await createImageBitmap(await res.blob());
-    const { pages, placements, stats } = await packAtlas(source, json, (w, h) => new OffscreenCanvas(w, h), null, scale);
+    const { pages, placements, stats, silhouettes } = await packAtlas(source, json, (w, h) => new OffscreenCanvas(w, h), null, scale);
     const bitmaps = pages.map((c) => c.transferToImageBitmap());
-    self.postMessage({ job, bitmaps, placements: Object.fromEntries(placements), stats }, bitmaps);
+    self.postMessage({ job, bitmaps, placements: Object.fromEntries(placements), silhouettes, stats }, bitmaps);
   } catch (error) {
     self.postMessage({ job, error: String(error?.message || error) });
   } finally {

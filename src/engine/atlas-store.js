@@ -12,6 +12,7 @@
  */
 import { assetUrl, atlasIds } from "../platform/assets.js";
 import { applyPlacements, packAtlas } from "./atlas-pack.js";
+import { installSpans, measureFrame } from "../combat/silhouette.js";
 
 const entries = new Map();
 /** Released atlases kept briefly (menu browsing), oldest first; trimmed when a match starts. */
@@ -117,11 +118,55 @@ async function packOnMainThread(url, json, scale) {
     const out = await packAtlas(source, json, makeCanvas, () => new Promise((r) => setTimeout(r, 0)), scale);
     const bitmaps = IOS ? await Promise.all(out.pages.map(pageImage)) : typeof createImageBitmap === "function" ? await Promise.all(out.pages.map((c) => createImageBitmap(c))) : out.pages;
     if (bitmaps !== out.pages) for (const c of out.pages) c.width = c.height = 1;
-    return { bitmaps, placements: Object.fromEntries(out.placements), stats: out.stats };
+    return { bitmaps, placements: Object.fromEntries(out.placements), silhouettes: out.silhouettes, stats: out.stats };
   } finally {
     source.close?.();
     if (source instanceof Image) source.src = "";
   }
+}
+
+/**
+ * Measure per-frame body spans from a decoded sheet, in bands, so the full sheet is never
+ * held in a second canvas. Failures leave the atlas on its authored boxes.
+ */
+async function measureDecoded(json, image) {
+  const frames = [];
+  const seen = new Set();
+  for (const anim of Object.values(json.animations || {})) {
+    for (const f of anim?.frames || []) {
+      if (!f?.anchor || !(f.w > 0) || !(f.h > 0)) continue;
+      const key = `${f.x | 0},${f.y | 0},${f.w | 0},${f.h | 0}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      frames.push({ key, x: f.x | 0, y: f.y | 0, w: f.w | 0, h: f.h | 0, anchor: f.anchor });
+    }
+  }
+  if (!frames.length || !image?.width) return;
+  const bands = new Map();
+  for (const f of frames) {
+    const k = `${f.y}:${f.h}`;
+    if (!bands.has(k)) bands.set(k, []);
+    bands.get(k).push(f);
+  }
+  const width = image.width;
+  const bandH = Math.max(1, ...frames.map((f) => f.h));
+  const canvas = makeCanvas(width, bandH);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const byKey = {};
+  for (const group of bands.values()) {
+    const { y, h } = group[0];
+    if (y < 0 || h < 1 || y + h > image.height) continue;
+    ctx.clearRect(0, 0, width, bandH);
+    ctx.drawImage(image, 0, y, width, h, 0, 0, width, h);
+    const data = ctx.getImageData(0, 0, width, h);
+    const pixels = new Uint32Array(data.data.buffer, data.data.byteOffset, data.data.length >> 2);
+    for (const f of group) {
+      const spans = measureFrame(pixels, width, { x: f.x, y: 0, w: f.w, h: f.h, anchor: f.anchor });
+      if (spans) byKey[f.key] = spans;
+    }
+  }
+  canvas.width = canvas.height = 1;
+  installSpans(json, byKey);
 }
 
 /** Image files to try, best first: the sprite pipeline lists `images: { webp, png }`. */
@@ -156,6 +201,11 @@ async function loadPacked(id, scale) {
   const prepacked = Boolean(json.size?.decodedBytes || json.images);
   if (prepacked && scale === 1) {
     const { image, file } = await decodeSheet(base, json);
+    try {
+      await measureDecoded(json, image);
+    } catch (error) {
+      console.warn(`Hitbox fit for "${id}" failed; using authored boxes.`, error);
+    }
     const bytes = image.width * image.height * 4;
     return { ...json, anchor, image, pages: [image], packStats: { sourceBytes: json.size?.decodedBytes || bytes, packedBytes: bytes, scale, file } };
   }
@@ -168,6 +218,7 @@ async function loadPacked(id, scale) {
   }
   if (packed.error) throw new Error(packed.error);
   applyPlacements(json, packed.placements, packed.bitmaps);
+  if (packed.silhouettes) installSpans(json, packed.silhouettes);
   return { ...json, anchor, image: null, pages: packed.bitmaps, packStats: { ...packed.stats, sourceBytes: json.size?.decodedBytes || packed.stats.sourceBytes, scale } };
 }
 

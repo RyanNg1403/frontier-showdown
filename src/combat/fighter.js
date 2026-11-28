@@ -1,8 +1,9 @@
 import { ATTACK_BUTTONS, BTN, DT, PHYS, RULES } from "./constants.js";
 import { isBack, isDown, isFwd, isUp, matchDoubleTap, matchMotion } from "./input.js";
 import { DEFAULT_HURTBOXES, DEFAULT_PUSHBOX, toWorld } from "./boxes.js";
-import { LOCOMOTION, attackFrameIndex, cycleFrameIndex, firstLyingFrame, isLyingPose, resolveAnim } from "./anim.js";
+import { LOCOMOTION, attackFrameIndex, cycleFrameIndex, firstLyingFrame, isLyingPose, plantedAnchor, resolveAnim } from "./anim.js";
 import { skillClip, skillDrawPose, skillTravel } from "./skill-clips.js";
+import { alignAttackBox, hurtboxesForFrame, nudgeIfMiss, referenceFor, spansToHurtboxes } from "./silhouette.js";
 import { passiveFor } from "./passives.js";
 import { NO_MODS } from "./mechanics/mods.js";
 import { fighterMechanics, moveMechanic } from "./mechanics.js";
@@ -229,6 +230,9 @@ export class Fighter {
     if (moveBoxes) return moveBoxes;
     const frameBoxes = this.atlasFrameBoxes("hurtboxes");
     if (frameBoxes) return frameBoxes;
+    const spans = this.bodySpans();
+    const fitted = spans && (spans === this.atlasFrame?.spans ? hurtboxesForFrame(this.atlasFrame) : spansToHurtboxes(spans));
+    if (fitted) return fitted;
     if (this.isLying) return set.down || DEFAULT_HURTBOXES.down;
     if (this.airborne) return set.air || DEFAULT_HURTBOXES.air;
     if (this.crouching) return set.crouch || DEFAULT_HURTBOXES.crouch;
@@ -237,13 +241,52 @@ export class Fighter {
 
   hurtboxes() {
     const boxes = this.localHurtboxes().map((b) => toWorld(b, this.x, this.y, this.facing));
-    const m = this.state === "attack" ? this.move : null;
-    if (m?.hitbox && !m.projectile && !m.grab && !m.parry && this.moveFrame >= m.startup) {
-      const hb = m.hitbox;
-      const ext = { x: hb.x, y: hb.y + 4, w: Math.max(8, hb.w - 12), h: Math.max(8, hb.h - 8) };
-      boxes.push(toWorld(ext, this.x, this.y, this.facing));
-    }
+    const limb = this.limbHurtbox();
+    if (limb) boxes.push(toWorld(limb, this.x, this.y, this.facing));
     return boxes;
+  }
+
+  /** Shrunk attack box carried as a hurtbox from the first active frame through recovery. */
+  limbHurtbox() {
+    const m = this.state === "attack" ? this.move : null;
+    if (!m?.hitbox || m.projectile || m.grab || m.parry || this.moveFrame < m.startup) return null;
+    const idx = this.activeHitIndex();
+    const authored = (idx >= 0 && m.mech?.hitboxes?.[idx]) || m.hitbox;
+    const hb = this.alignedBox(authored);
+    if (!hb) return null;
+    return { x: hb.x, y: hb.y + 4, w: Math.max(8, hb.w - 12), h: Math.max(8, hb.h - 8) };
+  }
+
+  /**
+   * Authored attack geometry, shifted onto the current sprite when the box misses the art.
+   * Explicit per-hit boxes keep their size unless they miss the sprite entirely.
+   */
+  alignedBox(authored) {
+    if (!authored) return null;
+    const spans = this.bodySpans();
+    if (!spans?.length) return authored;
+    if (this.move?.mech?.hitboxes?.includes(authored)) return nudgeIfMiss(authored, spans);
+    return alignAttackBox(authored, spans, referenceFor(this.atlas, this.drawAnim));
+  }
+
+  /**
+   * Opaque rows in the same feet space the sprite is drawn in. Lying cells and a few
+   * kicks are planted on the floor (`plantedAnchor`); the measured spans follow that shift.
+   */
+  bodySpans() {
+    const frame = this.atlasFrame;
+    const spans = frame?.spans;
+    if (!spans?.length) return null;
+    const base = frame.anchor || this.atlas?.anchor;
+    const planted = plantedAnchor(base, frame, {
+      anim: this.drawAnim,
+      grounded: this.y >= (this.floorY || 0) - 4,
+      hover: Boolean(this.airborne || this.move?.mechanic === "low-profile-slide"),
+    });
+    if (!base || !planted || (planted.x === base.x && planted.y === base.y)) return spans;
+    const dx = base.x - planted.x;
+    const dy = base.y - planted.y;
+    return spans.map((s) => ({ x: s.x + dx, y: s.y + dy, w: s.w, h: s.h }));
   }
 
   /** Index of the active hit within a multi-hit move, or -1 when not active. */
@@ -258,8 +301,10 @@ export class Fighter {
   hitboxes() {
     if (this.activeHitIndex() < 0) return [];
     const frameBoxes = this.atlasFrameBoxes("hitboxes");
-    const local = frameBoxes || [this.move.mech?.hitboxes?.[this.activeHitIndex()] || this.move.hitbox];
-    return local.map((b) => toWorld(b, this.x, this.y, this.facing));
+    if (frameBoxes) return frameBoxes.map((b) => toWorld(b, this.x, this.y, this.facing));
+    const authored = this.move.mech?.hitboxes?.[this.activeHitIndex()] || this.move.hitbox;
+    const local = this.alignedBox(authored);
+    return local ? [toWorld(local, this.x, this.y, this.facing)] : [];
   }
 
   atlasFrameBoxes(kind) {

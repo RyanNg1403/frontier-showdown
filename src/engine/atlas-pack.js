@@ -8,6 +8,8 @@
  * The source atlas files are untouched; atlas.json frames keep their original rects (combat
  * reads boxes and events from them) and gain a `draw` placement for the renderer.
  */
+import { measureFrame } from "../combat/silhouette.js";
+
 export const PAGE_W = 2048;
 export const PAGE_MAX_H = 4096;
 const PAD = 1;
@@ -121,6 +123,15 @@ export async function packAtlas(source, json, makeCanvas, pause = null, scale = 
   const width = source.width;
   const height = source.height;
   const rects = uniqueRects(json).filter((r) => r.x >= 0 && r.y >= 0 && r.x + r.w <= width && r.y + r.h <= height);
+  const anchors = new Map();
+  for (const anim of Object.values(json.animations || {})) {
+    for (const f of anim?.frames || []) {
+      if (!f?.anchor) continue;
+      const key = frameKey(f);
+      if (!anchors.has(key)) anchors.set(key, f.anchor);
+    }
+  }
+  const silhouettes = {};
   const bands = new Map();
   for (const r of rects) {
     const k = `${r.y}:${r.h}`;
@@ -137,7 +148,14 @@ export async function packAtlas(source, json, makeCanvas, pause = null, scale = 
     sctx.drawImage(source, 0, y, width, h, 0, 0, width, h);
     const data = sctx.getImageData(0, 0, width, h);
     const u32 = new Uint32Array(data.data.buffer);
-    for (const r of group) trimmed.set(r.key, scan(u32, width, r, 0));
+    for (const r of group) {
+      trimmed.set(r.key, scan(u32, width, r, 0));
+      const anchor = anchors.get(r.key);
+      if (anchor && !silhouettes[r.key]) {
+        const spans = measureFrame(u32, width, { x: r.x, y: 0, w: r.w, h: r.h, anchor });
+        if (spans) silhouettes[r.key] = spans;
+      }
+    }
     if (pause) await pause();
   }
   strip.width = strip.height = 1;
@@ -208,6 +226,7 @@ export async function packAtlas(source, json, makeCanvas, pause = null, scale = 
     pages,
     placements,
     stats: { sourceBytes: width * height * 4, packedBytes, frames: rects.length, unique: unique.length, pages: pages.length },
+    silhouettes,
   };
 }
 

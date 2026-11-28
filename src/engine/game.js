@@ -395,7 +395,10 @@ export async function createGame({ canvas, uiRoot, modules: preloaded = null, ma
 
   devices.onKey((code) => {
     if (code === "Escape" && !uiMounted) togglePause();
-    if (code === "F1") debug = !debug;
+    if (code === "F1") {
+      debug = !debug;
+      events.emit("showHitboxes", { value: debug });
+    }
   });
 
   function skillPicture(ownerId, moveId) {
@@ -594,7 +597,10 @@ export async function createGame({ canvas, uiRoot, modules: preloaded = null, ma
       return uiStages(listStages());
     },
     endMatch,
-    applySettings: (settings) => applyUiSettings(settings, { devices, audio, options: uiOptions }),
+    applySettings: (settings) => {
+      applyUiSettings(settings, { devices, audio, options: uiOptions });
+      if (typeof settings?.gameplay?.showHitboxes === "boolean") debug = settings.gameplay.showHitboxes;
+    },
     get state() {
       return currentSnapshot();
     },

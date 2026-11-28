@@ -4,9 +4,11 @@ import { createNav, hintBar, icon } from "../core/widgets.js";
 import { fighterAccent, shortName } from "../data/labs.js";
 
 export function createPauseOverlay(ui) {
+  const hitboxesOn = () => !!ui.settings.get().gameplay.showHitboxes;
   const items = [
     { id: "resume", label: "Resume", icon: "mode-1v1" },
     { id: "movelist", label: "Move List", icon: "move-list" },
+    { id: "hitboxes", label: hitboxesOn() ? "Hide hitboxes" : "Show hitboxes", icon: "settings" },
     { id: "settings", label: "Settings", icon: "settings" },
     ui.touchDevice ? { id: "touch", label: "Touch Layout", icon: "controls" } : null,
     { id: "select", label: "Character Select", icon: "character-select" },
@@ -46,6 +48,11 @@ export function createPauseOverlay(ui) {
       ui.sound("confirm");
       const st = ui.game.state;
       ui.openOverlay("movelist", { fighters: st?.sides?.flatMap((s) => s.fighters.map((f) => f.id)) || [] });
+    } else if (id === "hitboxes") {
+      ui.settings.set("gameplay.showHitboxes", !hitboxesOn());
+      ui.sound("confirm");
+      const span = buttons[items.findIndex((it) => it.id === "hitboxes")]?.querySelector("span");
+      if (span) span.textContent = hitboxesOn() ? "Hide hitboxes" : "Show hitboxes";
     } else if (id === "settings") {
       ui.sound("confirm");
       ui.openOverlay("settings");
