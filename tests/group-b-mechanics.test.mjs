@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { BTN, N, events, hold, makeMatch, place, play, sam, until } from "./helpers.mjs";
 import { arthur, demis, ilya, jensen, probe, special, stepsUntil } from "./group-b-helpers.mjs";
-import { RULES } from "../src/combat/constants.js";
+import { PACE, RULES } from "../src/combat/constants.js";
 import { stonesOf as trapsOf } from "../src/combat/mechanics/group-b/stones.js";
 import { echoOf } from "../src/combat/mechanics/group-b/echo.js";
 import { turretsOf } from "../src/combat/mechanics/group-b/turret.js";
@@ -309,7 +309,7 @@ test("push and slow: Mistral Gust pushes about 150 px and slows walking by 30% f
   const x0 = s.x;
   hold(m, 30, N, { dir: 6 });
   const walked = s.x - x0;
-  assert.ok(Math.abs(walked - sam.stats.backWalkSpeed * 0.7 * 0.5) < 6, `walked ${walked}`);
+  assert.ok(Math.abs(walked - sam.stats.backWalkSpeed * PACE.walk * 0.7 * 0.5) < 6, `walked ${walked}`);
   hold(m, 60, N, N);
   assert.equal(s.mods.speedMul, 1, "slow wears off");
   assert.equal(m.mech.status(s, "slow"), null);

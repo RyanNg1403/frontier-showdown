@@ -5,7 +5,7 @@ import andrej from "../src/characters/andrej.js";
 import yann from "../src/characters/yann.js";
 import liang from "../src/characters/liang.js";
 import mustafa from "../src/characters/mustafa.js";
-import { RULES } from "../src/combat/constants.js";
+import { PACE, RULES } from "../src/combat/constants.js";
 import { createCpu } from "../src/combat/ai.js";
 import { Match } from "../src/combat/match.js";
 
@@ -522,7 +522,7 @@ test("Containment Field: no dash or run inside, 40% slower walk, 30 to leave", (
   assert.equal(s.state, "walk_back", "cannot back dash out; walks instead");
   const x0 = s.x;
   m.step([N, { dir: 6 }]);
-  assert.ok(Math.abs(Math.abs(s.x - x0) - 168 * 0.6 / 60) < 0.2, "walks at 60% speed");
+  assert.ok(Math.abs(Math.abs(s.x - x0) - 168 * PACE.walk * 0.6 / 60) < 0.2, "walks at 60% of the paced speed");
   until(m, () => events(m, "hit").length > 0, 160, N, { dir: 6 });
   const zap = events(m, "hit")[0];
   assert.equal(zap.moveId, "containment_exit");

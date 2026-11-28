@@ -1,4 +1,4 @@
-import { PHYS, RULES } from "../combat/constants.js";
+import { PACE, PHYS, RULES } from "../combat/constants.js";
 import { parseMotion, motionPriority } from "../combat/input.js";
 import { passiveName } from "../combat/passives.js";
 
@@ -48,6 +48,23 @@ const DEFAULT_STATS = {
 
 const box = (b, fallback) => (b ? { x: b.x, y: b.y, w: b.w, h: b.h } : fallback);
 
+/**
+ * Drop a few recovery frames off a ground light, and the same number of stun
+ * frames, so the idle tail between jabs is shorter and the advantage is not.
+ * Air lights, sweeps and everything that is not a light stay as authored.
+ */
+function flowGroundLight(id, category, raw, recovery, hitstun, blockstun) {
+  const light = category === "normal" && LIGHT.has(id);
+  if (!light || raw.air || raw.knockdown || id.startsWith("j_")) return { recovery, hitstun, blockstun };
+  const cut = Math.min(
+    PACE.normalGapCut,
+    Math.max(0, recovery - PACE.normalRecoveryFloor),
+    Math.max(0, hitstun - 1),
+    Math.max(0, blockstun - 1),
+  );
+  return { recovery: recovery - cut, hitstun: hitstun - cut, blockstun: blockstun - cut };
+}
+
 function defaultJuggle(id, m, category) {
   if (category === "super") return 0;
   if (category === "special" || category === "throw") return 2;
@@ -87,8 +104,16 @@ export function normalizeMove(id, raw, category = "special", extra = {}) {
   const kind = category === "normal" ? (light ? "light" : "heavy") : category;
   const startup = Math.max(1, m.startup ?? 6);
   const active = Math.max(1, m.active ?? 3);
-  const recovery = Math.max(0, m.recovery ?? 10);
   const damage = m.damage ?? 0;
+  const flowed = flowGroundLight(
+    id,
+    category,
+    m,
+    Math.max(0, m.recovery ?? 10),
+    m.hitstun ?? Math.round(12 + damage / 8),
+    m.blockstun ?? Math.round(8 + damage / 12),
+  );
+  const recovery = flowed.recovery;
   const defaultChip = category === "special" ? Math.round(damage * 0.12) : category === "super" ? Math.round(damage * 0.2) : 0;
   const move = {
     id,
@@ -103,9 +128,9 @@ export function normalizeMove(id, raw, category = "special", extra = {}) {
     total: startup + active + recovery - 1,
     damage,
     chip: m.chip ?? defaultChip,
-    hitstun: m.hitstun ?? Math.round(12 + damage / 8),
-    blockstun: m.blockstun ?? Math.round(8 + damage / 12),
-    hitstop: m.hitstop ?? (light ? 8 : category === "super" ? 10 : 11),
+    hitstun: flowed.hitstun,
+    blockstun: flowed.blockstun,
+    hitstop: m.hitstop ?? (light ? PACE.lightHitstop : category === "super" ? 10 : 11),
     hitbox: box(m.hitbox, null),
     knockback: { x: m.knockback?.x ?? (light ? 160 : 260), y: m.knockback?.y ?? 0 },
     level: m.level || (id.startsWith("j_") ? "overhead" : "mid"),

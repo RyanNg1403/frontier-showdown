@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { PACE } from "../src/combat/constants.js";
 import { N, hold, makeMatch, place, play, sam } from "./helpers.mjs";
 
 const frames = (n) => Array.from({ length: n }, (_, i) => ({ x: i * 256, y: 0, w: 256, h: 256 }));
@@ -16,7 +17,7 @@ const atlas = {
   },
 };
 
-test("walking moves at exactly the atlas strideSpeed", () => {
+test("walking moves at the atlas strideSpeed times the default pace, with feet still planted", () => {
   const m = makeMatch({ atlases: new Map([["sam", atlas]]) });
   place(m, -400, 400);
   const f = m.point(0);
@@ -24,14 +25,15 @@ test("walking moves at exactly the atlas strideSpeed", () => {
   const x0 = f.x;
   const t0 = f.anim.t;
   hold(m, 60, { dir: 6, buttons: 0 });
-  assert.ok(Math.abs(f.x - x0 - 111) < 1e-6, `moved ${f.x - x0}`);
-  assert.ok(Math.abs(f.anim.t - t0 - 12) < 1e-6, "cycle advances fps / strideSpeed frames per px");
+  const moved = f.x - x0;
+  assert.ok(Math.abs(moved - 111 * PACE.walk) < 1e-6, `moved ${moved}`);
+  assert.ok(Math.abs((f.anim.t - t0) / moved - 12 / 111) < 1e-9, "cycle still advances fps / strideSpeed frames per px");
 
   const xb = f.x;
   hold(m, 2, { dir: 4, buttons: 0 });
   const xb2 = f.x;
   hold(m, 60, { dir: 4, buttons: 0 });
-  assert.ok(Math.abs(xb2 - f.x - 90) < 1e-6, `walked back ${xb2 - f.x}`);
+  assert.ok(Math.abs(xb2 - f.x - 90 * PACE.walk) < 1e-6, `walked back ${xb2 - f.x}`);
   assert.ok(xb > f.x);
 });
 
@@ -44,7 +46,7 @@ test("running uses the run animation's strideSpeed", () => {
   assert.equal(f.state, "run");
   const x0 = f.x;
   hold(m, 30, { dir: 6, buttons: 0 });
-  assert.ok(Math.abs(f.x - x0 - 202) < 1e-6, `ran ${f.x - x0}`);
+  assert.ok(Math.abs(f.x - x0 - 404 * PACE.run * 0.5) < 1e-6, `ran ${f.x - x0}`);
 });
 
 test("feet stay planted: animation distance per frame equals stride for every walk frame", () => {
@@ -72,7 +74,7 @@ test("without an atlas the character's stats drive speed", () => {
   hold(m, 2, { dir: 6, buttons: 0 });
   const x0 = f.x;
   hold(m, 60, { dir: 6, buttons: 0 });
-  assert.ok(Math.abs(f.x - x0 - sam.stats.walkSpeed) < 1e-6);
+  assert.ok(Math.abs(f.x - x0 - sam.stats.walkSpeed * PACE.walk) < 1e-6);
 });
 
 test("walking into a cornered opponent still animates in place", () => {

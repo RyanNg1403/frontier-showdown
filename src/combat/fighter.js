@@ -1,4 +1,4 @@
-import { ATTACK_BUTTONS, BTN, DT, PHYS, RULES } from "./constants.js";
+import { ATTACK_BUTTONS, BTN, DT, PACE, PHYS, RULES, paceForAnim } from "./constants.js";
 import { isBack, isDown, isFwd, isUp, matchDoubleTap, matchMotion } from "./input.js";
 import { DEFAULT_HURTBOXES, DEFAULT_PUSHBOX, toWorld } from "./boxes.js";
 import { LOCOMOTION, attackFrameIndex, cycleFrameIndex, firstLyingFrame, isLyingPose, plantedAnchor, resolveAnim } from "./anim.js";
@@ -406,11 +406,15 @@ export class Fighter {
 
   baseLocomotionSpeed(animName) {
     const stride = this.atlas?.animations?.[animName]?.strideSpeed;
-    if (Number.isFinite(stride) && stride > 0) return stride;
     const s = this.def.stats;
-    if (animName === "walk_back") return s.backWalkSpeed;
-    if (animName === "run") return s.runSpeed;
-    return s.walkSpeed;
+    const raw = Number.isFinite(stride) && stride > 0
+      ? stride
+      : animName === "walk_back"
+        ? s.backWalkSpeed
+        : animName === "run"
+          ? s.runSpeed
+          : s.walkSpeed;
+    return raw * paceForAnim(animName);
   }
 
   // ------------------------------------------------------------------ state changes
@@ -663,15 +667,18 @@ export class Fighter {
     const name = this.anim.name;
     const def = this.atlas?.animations?.[name];
     const fps = def?.fps || 10;
+    // The pace speeds the clip with the body. Attack frames stay on moveFrame,
+    // so a hitbox still lands on the limb that attackFrameIndex is showing.
+    const pace = paceForAnim(name);
     if (LOCOMOTION.has(name)) {
       const moved = Math.abs(this.lastDx);
       const expected = this.locomotionSpeed(name) * DT;
       const pushing = moved < expected * 0.25;
-      // Advance by distance over the unmodified stride, so a slow (speedMul) slows the cycle too.
+      // Advance by distance over the paced stride, so a slow (speedMul) slows the cycle too.
       const ratio = pushing ? 1 : moved / (this.baseLocomotionSpeed(name) * DT);
-      this.anim.t += ratio * fps * DT;
+      this.anim.t += ratio * fps * pace * DT;
     } else if (this.state !== "attack") {
-      this.anim.t += fps * DT;
+      this.anim.t += fps * pace * DT;
     }
   }
 
@@ -932,7 +939,7 @@ export class Fighter {
   }
 
   st_dash_fwd(env) {
-    const total = 18 - (this.passiveDef?.dashFramesCut ?? 0);
+    const total = PACE.dashFwd - (this.passiveDef?.dashFramesCut ?? 0);
     const run = this.locomotionSpeed("run");
     const t = this.stateFrame / total;
     this.vx = this.facing * run * (1.05 - 0.55 * t);
@@ -948,7 +955,7 @@ export class Fighter {
   }
 
   st_dash_back(env) {
-    const total = 22;
+    const total = PACE.dashBack;
     const speed = this.locomotionSpeed("run") * 1.7;
     this.vx = -this.facing * speed * Math.max(0, 1 - this.stateFrame / total);
     if (env.canAct && this.tryAct(env)) return;

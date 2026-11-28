@@ -26,6 +26,37 @@ export const PHYS = Object.freeze({
   defaultPushWidth: 64,
 });
 
+/**
+ * Default pace for every match. Not a menu setting.
+ * Walk and run multiply the atlas stride (or the character stat when there is
+ * no atlas) and the cycle rate by the same amount, so the feet stay planted
+ * and hurtboxes stay on the sprite. Jump squat (4) and jumpSpeedX stay put so
+ * jumps remain steerable. Special and super startups are not in this table.
+ */
+export const PACE = Object.freeze({
+  walk: 1.32,
+  run: 1.4,
+  /** Frames of the forward dash before it becomes a run. Was 18. */
+  dashFwd: 11,
+  /** Frames of the back dash. Was 22. */
+  dashBack: 15,
+  /**
+   * Frames removed from a ground light's recovery and from its hitstun and
+   * blockstun, so a jab string comes out sooner without changing advantage.
+   */
+  normalGapCut: 3,
+  normalRecoveryFloor: 7,
+  /** Light hitstop. Was 8. Heavies, specials and supers keep their own values. */
+  lightHitstop: 6,
+});
+
+/** Pace multiplier for a locomotion or dash clip. Attacks return 1. */
+export function paceForAnim(animName) {
+  if (animName === "run" || animName === "dash_fwd" || animName === "dash_back") return PACE.run;
+  if (animName === "walk_fwd" || animName === "walk_back") return PACE.walk;
+  return 1;
+}
+
 /** Shared system numbers. Sources: docs/roster-and-moves.md section 2 (first balance pass). */
 export const RULES = Object.freeze({
   roundSeconds: 99,
