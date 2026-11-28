@@ -90,12 +90,16 @@ export class InputBuffer {
     return relDir(this.current.dir, facing);
   }
 
-  /** Newest unconsumed press of any bit in `mask` within the last `window` frames. */
-  findPress(mask, window = RULES.bufferFrames) {
+  /**
+   * Newest unconsumed press of any bit in `mask` within the last `window` frames.
+   * `notBefore` ignores presses from before that buffer frame (a jump's own input, for example).
+   */
+  findPress(mask, window = RULES.bufferFrames, notBefore = 0) {
     for (let age = 0; age < window; age += 1) {
       const e = this.at(age);
       if (!e) break;
       if (e.frame <= this.consumed) break;
+      if (e.frame < notBefore) break;
       if (e.pressed & mask) return { age, entry: e };
     }
     return null;
@@ -234,11 +238,12 @@ export function fullRotation(chrono, window = ROTATION_WINDOW) {
  * Check whether `motion` was performed, ending with an unconsumed button press
  * within the buffer window. Returns the press age or -1.
  */
-export function matchMotion(buffer, motion, facing, window = RULES.bufferFrames) {
+export function matchMotion(buffer, motion, facing, window = RULES.bufferFrames, notBefore = 0) {
   if (!motion.buttonMask) return -1;
   for (let pressAge = 0; pressAge < window; pressAge += 1) {
     const press = buffer.at(pressAge);
     if (!press || press.frame <= buffer.consumed) break;
+    if (press.frame < notBefore) break;
     if (!(press.pressed & motion.buttonMask)) continue;
     if (motion.all && (press.buttons & motion.buttonMask) !== motion.buttonMask) continue;
     if (sequenceBefore(buffer, motion, facing, pressAge)) return pressAge;
