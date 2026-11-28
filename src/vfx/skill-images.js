@@ -4,6 +4,38 @@
 
 import { resolveUrl } from "../platform/assets.js";
 
+function cropContent(canvas) {
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const { width, height } = canvas;
+  let data;
+  try { data = ctx.getImageData(0, 0, width, height).data; } catch { return canvas; }
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (data[(y * width + x) * 4 + 3] <= 20) continue;
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+    }
+  }
+  if (maxX < minX) return canvas;
+  const pad = 8;
+  const x0 = Math.max(0, minX - pad);
+  const y0 = Math.max(0, minY - pad);
+  const w = Math.min(width - x0, maxX - minX + 1 + pad * 2);
+  const h = Math.min(height - y0, maxY - minY + 1 + pad * 2);
+  if (w >= width - 2 && h >= height - 2) return canvas;
+  const out = typeof OffscreenCanvas !== "undefined"
+    ? new OffscreenCanvas(w, h)
+    : Object.assign(document.createElement("canvas"), { width: w, height: h });
+  out.getContext("2d").drawImage(canvas, x0, y0, w, h, 0, 0, w, h);
+  return out;
+}
+
 function sliceStrip(image, count) {
   const frames = [];
   const cellW = Math.floor(image.width / count);
@@ -15,7 +47,7 @@ function sliceStrip(image, count) {
       : Object.assign(document.createElement("canvas"), { width: cellW, height: cellH });
     const ctx = canvas.getContext("2d");
     ctx.drawImage(image, i * cellW, 0, cellW, cellH, 0, 0, cellW, cellH);
-    frames.push(canvas);
+    frames.push(cropContent(canvas));
   }
   return frames;
 }

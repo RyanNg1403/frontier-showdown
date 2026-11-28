@@ -106,6 +106,15 @@ test("a single picture falls back, and a wind-up/travel/recovery sheet replaces 
   assert.equal(types.includes("special_cast"), false);
 });
 
+test("a tall sheet frame stays fighter-sized, and a tiny spark stays readable", async () => {
+  const { sheetDrawSize, SKILL_ART_MAX } = await import("../src/vfx/effects/skill-art.js");
+  const beam = sheetDrawSize({ width: 40, height: 480 }, { s: 1.45, sx: 2.6, sy: 1.8 });
+  assert.ok(beam.h <= SKILL_ART_MAX * 1.05 + 0.01, `beam height ${beam.h}`);
+  assert.ok(beam.w <= SKILL_ART_MAX * 1.05 + 0.01, `beam width ${beam.w}`);
+  const spark = sheetDrawSize({ width: 16, height: 16 }, { s: 0.2 });
+  assert.ok(Math.max(spark.w, spark.h) >= 80, `spark size ${spark.w}`);
+});
+
 test("sheet frames walk wind-up, then travel, then recovery", async () => {
   const { sheetFrame } = await import("../src/vfx/effects/skill-art.js");
   const frames = ["w0", "w1", "t0", "t1", "r0", "r1"];

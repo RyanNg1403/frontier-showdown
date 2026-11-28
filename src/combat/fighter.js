@@ -234,11 +234,37 @@ export class Fighter {
     if (frameBoxes) return frameBoxes;
     const spans = this.bodySpans();
     const fitted = spans && (spans === this.atlasFrame?.spans ? hurtboxesForFrame(this.atlasFrame) : spansToHurtboxes(spans));
-    if (fitted) return fitted;
+    if (fitted) {
+      const boxes = skillDrawPose(this) ? this.compactBody(fitted) : fitted;
+      return boxes.map((b) => this.shiftPose(b));
+    }
     if (this.isLying) return set.down || DEFAULT_HURTBOXES.down;
     if (this.airborne) return set.air || DEFAULT_HURTBOXES.air;
     if (this.crouching) return set.crouch || DEFAULT_HURTBOXES.crouch;
     return set.stand || DEFAULT_HURTBOXES.stand;
+  }
+
+  /** One torso column while a skill pose is showing, so span boxes do not stack on the body. */
+  compactBody(boxes) {
+    if (!boxes || boxes.length <= 2) return boxes;
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    let cx = 0;
+    for (const b of boxes) {
+      x0 = Math.min(x0, b.x);
+      y0 = Math.min(y0, b.y);
+      x1 = Math.max(x1, b.x + b.w);
+      y1 = Math.max(y1, b.y + b.h);
+      cx += b.x + b.w / 2;
+    }
+    cx /= boxes.length;
+    const h = Math.min(y1 - y0, 188);
+    const w = Math.min(x1 - x0, 78);
+    const y = y1 - h;
+    const x = Math.max(x0, Math.min(x1 - w, cx - w / 2));
+    return [{ x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) }];
   }
 
   hurtboxes() {
@@ -267,28 +293,46 @@ export class Fighter {
     if (!authored) return null;
     const spans = this.bodySpans();
     if (!spans?.length) return authored;
-    if (this.move?.mech?.hitboxes?.includes(authored)) return nudgeIfMiss(authored, spans);
-    return alignAttackBox(authored, spans, referenceFor(this.atlas, this.drawAnim));
+    if (this.move?.mech?.hitboxes?.includes(authored)) return this.shiftPose(nudgeIfMiss(authored, spans));
+    return this.shiftPose(alignAttackBox(authored, spans, referenceFor(this.atlas, this.visibleAnim)));
   }
 
   /**
    * Opaque rows in the same feet space the sprite is drawn in. Lying cells and a few
    * kicks are planted on the floor (`plantedAnchor`); the measured spans follow that shift.
    */
+  /** Animation the sprite is actually showing, including an improved-skill wind-up. */
+  get visibleAnim() {
+    const pose = skillDrawPose(this);
+    if (pose?.anim && this.atlas) return resolveAnim(this.atlas, pose.anim);
+    return this.drawAnim;
+  }
+
   bodySpans() {
     const frame = this.atlasFrame;
     const spans = frame?.spans;
     if (!spans?.length) return null;
     const base = frame.anchor || this.atlas?.anchor;
     const planted = plantedAnchor(base, frame, {
-      anim: this.drawAnim,
+      anim: this.visibleAnim,
       grounded: this.y >= (this.floorY || 0) - 4,
       hover: Boolean(this.airborne || this.move?.mechanic === "low-profile-slide"),
     });
-    if (!base || !planted || (planted.x === base.x && planted.y === base.y)) return spans;
-    const dx = base.x - planted.x;
-    const dy = base.y - planted.y;
-    return spans.map((s) => ({ x: s.x + dx, y: s.y + dy, w: s.w, h: s.h }));
+    let dx = 0;
+    let dy = 0;
+    if (base && planted) {
+      dx = base.x - planted.x;
+      dy = base.y - planted.y;
+    }
+    if (!dx && !dy) return spans;
+    return spans.map((b) => ({ x: b.x + dx, y: b.y + dy, w: b.w, h: b.h }));
+  }
+
+  /** The improved-skill step, without rotating the box into a larger rectangle. */
+  shiftPose(box) {
+    const pose = skillDrawPose(this);
+    if (!pose || !box) return box;
+    return { x: box.x + (pose.reach || 0), y: box.y + (pose.bob || 0), w: box.w, h: box.h };
   }
 
   /** Index of the active hit within a multi-hit move, or -1 when not active. */
