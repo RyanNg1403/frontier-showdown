@@ -315,15 +315,18 @@ export function alignAttackBox(authored, spans, ref) {
   // Sit on the limb that sticks out past the body. A full authored width reaches
   // back onto the hip, so the foot looks like it is outside a short torso bar.
   const pad = 3;
+  // The stroke sits on the last opaque pixels, so the shoe reads as outside the box.
+  // Carry the front past the tip until the whole foot is inside.
+  const frontPad = 28;
   const limb = limbPastBody(spans, ref, forward, tip);
   const box = { x: limb.x, y: limb.y, w: limb.w, h: limb.h };
   if (forward) {
-    const right = edge + pad;
+    const right = edge + frontPad;
     const back = Math.min(box.x, tip.x - pad);
     box.x = back;
     box.w = right - back;
   } else {
-    const left = edge - pad;
+    const left = edge - frontPad;
     const far = Math.max(box.x + box.w, tip.x + tip.w + pad);
     box.x = left;
     box.w = far - left;
