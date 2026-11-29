@@ -503,6 +503,7 @@ export class Fighter {
           image: sheet,
           fx: castFx,
           dir: this.facing,
+          projectile: Boolean(move.projectile),
           life: move.projectile ? Math.max(0.45, move.startup / 60) : Math.max(0.45, move.total / 60),
           follow: () => {
             const m = owner.move;

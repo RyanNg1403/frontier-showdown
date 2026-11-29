@@ -95,7 +95,7 @@ export function createSettingsOverlay(ui, params = {}) {
           options: [{ value: 30, label: "30 s" }, { value: 60, label: "60 s" }, { value: 99, label: "99 s" }, { value: null, label: "Unlimited" }] },
         { type: "choice", label: "Match length", get: () => v.gameplay.roundsToWin, set: (x) => S.set("gameplay.roundsToWin", x),
           options: [{ value: 1, label: "Best of 1" }, { value: 2, label: "Best of 3" }, { value: 3, label: "Best of 5" }] },
-        { type: "toggle", label: "Improved skill art", desc: "Each special and super plays its own redrawn effect, with a different wind-up, travel and recovery. Off keeps the original moves.", get: () => v.gameplay.improvedSkillArt, set: (x) => S.set("gameplay.improvedSkillArt", Boolean(x)) },
+        { type: "toggle", label: "Improved skill art", desc: "Each special and super plays that person's own motion: wind-up, the move, then recovery, with a fighter-sized effect. Off keeps the original moves.", get: () => v.gameplay.improvedSkillArt, set: (x) => S.set("gameplay.improvedSkillArt", Boolean(x)) },
       ];
     }
     return [
