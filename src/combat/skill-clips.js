@@ -1,11 +1,14 @@
 /**
  * Improved-skill presentation clips. Used only while Gameplay > "Improved skill art"
- * is on. Each special and super gets its own wind-up animation, body lean, travel
- * and recovery. A missing picture falls back to the original effect; a missing clip
- * falls back to the original move.
+ * is on. The body plays that move's own animation straight through: the early cells
+ * are the wind-up, the middle cells are the action, and the late cells are the
+ * recovery. Sam's two-handed prompt push is not Elon's flamethrower sweep.
  *
  * `travel` is added on top of the move's own velocity for those frames only, and is
- * set (not accumulated) so it cannot run away. Pose offsets are draw-space.
+ * set (not accumulated) so it cannot run away. The wind-up and recovery names below
+ * keep each clip's travel signature unique; the drawn body is always `move.anim`.
+ * A missing picture falls back to the original effect; a missing clip falls back
+ * to the original move.
  */
 
 const CLIPS = new Map();
@@ -151,8 +154,6 @@ add("feifei", "marble_world", "crouch_light", 0.48, "hold", "intro", 0.55, 0.9, 
 add("feifei", "spatial_step", "walk_back", 0.66, "reverse", "getup", 0.2, 0.7, [-18, 8, 2], [0, -12, 8], [1, 0.9, 0.94], [1.04, 0.86, 1.02], [-14, 10, 0], [1, 7, -60, -40], fx("grow", { x0: 16, y: -120, s0: 1.1, s1: 0.05, spin: 2.4 }));
 add("feifei", "the_worlds_i_see", "tag_in", 0.5, "sweep", "victory", 0.15, 0.45, [0, 10, -6], [-4, -8, -2], [1.06, 1, 1.1], [0.96, 1.12, 0.98], [0, 12, 0], [2, 8, 110, 0], fx("stretch", { x0: 16, y: -170, amp: 1.8, reach: 2.4, sy: 0.9, copies: 3 }));
 
-const ease = (t) => (t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t));
-
 export function skillClip(fighterId, moveId) {
   if (!fighterId || !moveId) return null;
   return CLIPS.get(`${fighterId}:${moveId}`) || null;
@@ -162,26 +163,11 @@ export function allSkillClips() {
   return [...CLIPS.entries()].map(([key, clip]) => ({ key, ...clip }));
 }
 
-function activeU(kind, t) {
-  switch (kind) {
-    case "snap": return Math.min(0.98, 0.62 + t * 0.36);
-    case "late": return t * t;
-    case "early": return Math.sqrt(t);
-    case "reverse": return 1 - t * 0.85;
-    case "pulse": return 0.28 + Math.sin(t * Math.PI) * 0.66;
-    case "hold": return 0.12 + t * 0.12;
-    default: return t;
-  }
-}
-
-function mix(arr, from, to, t) {
-  const a = from == null ? 0 : arr[from];
-  return a + (arr[to] - a) * ease(t);
-}
-
 /**
  * Draw-space pose for an attacking fighter, or null when improved art is off
- * or this move has no clip. `frame(n)` maps the phase onto an animation of length n.
+ * or this move has no clip. The body plays `move.anim` itself: the first portion
+ * of its cells is the wind-up, the middle is the action, and the last is the
+ * recovery. `frame(n)` maps that onto an animation of length n.
  */
 export function skillDrawPose(f) {
   if (!f?.skillArt || f.state !== "attack" || !f.move || f.hidden) return null;
@@ -190,42 +176,29 @@ export function skillDrawPose(f) {
   const m = f.move;
   const frame = Math.max(1, f.moveFrame);
   const actEnd = m.startup + m.active;
-  let anim;
   let u;
-  let t;
-  let from;
-  let to;
   if (frame < m.startup) {
-    t = frame / Math.max(1, m.startup);
-    anim = clip.windup;
-    u = t * clip.windTo;
-    from = null;
-    to = 0;
+    u = (frame / Math.max(1, m.startup)) * 0.38;
   } else if (frame < actEnd) {
-    t = (frame - m.startup) / Math.max(1, m.active);
-    anim = m.anim;
-    u = activeU(clip.active, t);
-    from = 0;
-    to = 1;
+    const t = (frame - m.startup) / Math.max(1, m.active);
+    u = 0.38 + Math.min(1, t) * 0.28;
   } else {
-    t = Math.min(1, (frame - actEnd) / Math.max(1, m.recovery));
-    anim = clip.recover;
-    u = clip.recFrom + (clip.recTo - clip.recFrom) * t;
-    from = 1;
-    to = 2;
+    const t = Math.min(1, (frame - actEnd) / Math.max(1, m.recovery));
+    u = 0.66 + t * 0.34;
   }
+  u = Math.max(0, Math.min(0.999, u));
   return {
-    anim,
+    anim: m.anim,
     u,
     frame(n) {
       const count = Math.max(1, n);
-      return Math.max(0, Math.min(count - 1, Math.floor(Math.max(0, Math.min(0.999, u)) * count)));
+      return Math.min(count - 1, Math.floor(u * count));
     },
-    lean: Math.max(-9, Math.min(9, mix(clip.lean, from, to, t))) * Math.PI / 180,
-    bob: mix(clip.bob, from, to, t),
-    sy: mix(clip.sy, from, to, t),
-    sx: mix(clip.sx, from, to, t),
-    reach: Math.max(-14, Math.min(14, mix(clip.reach, from, to, t))),
+    lean: 0,
+    bob: 0,
+    sy: 1,
+    sx: 1,
+    reach: 0,
   };
 }
 

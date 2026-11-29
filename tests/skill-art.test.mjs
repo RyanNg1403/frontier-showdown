@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { allSkillClips, clipSignature, skillClip, skillDrawPose, skillTravel } from "../src/combat/skill-clips.js";
 import { loadAllCharacters, discoverCharacters } from "../src/characters/index.js";
 import { BTN, N, hold, makeMatch, place, tap } from "./helpers.mjs";
@@ -42,7 +43,13 @@ test("improved poses stay off unless the setting is on, and a missing clip stays
   assert.equal(skillTravel(f), null);
   f.skillArt = true;
   const pose = skillDrawPose(f);
-  assert.equal(pose.anim, "crouch");
+  assert.equal(pose.anim, "special_1", "the body plays Prompt Burst, not a shared cast pose");
+  const early = pose.frame(14);
+  f.moveFrame = 36;
+  const later = skillDrawPose(f);
+  assert.equal(later.anim, "special_1");
+  assert.ok(later.frame(14) > early, `recovery should be further along the special than the wind-up (${later.frame(14)} vs ${early})`);
+  f.moveFrame = 4;
   assert.ok(skillTravel(f));
   f.move = f.def.moves.get("lp");
   assert.equal(skillDrawPose(f), null);
@@ -131,4 +138,30 @@ test("sheet frames walk wind-up, then travel, then recovery", async () => {
 test("settings default leaves improved skill art off", async () => {
   const { DEFAULT_SETTINGS } = await import("../src/ui/core/settings.js");
   assert.equal(DEFAULT_SETTINGS.gameplay.improvedSkillArt, false);
+});
+
+test("effects stay about one fighter from the body", async () => {
+  const { fxPose, SKILL_FX_HIGH, SKILL_FX_LOW, SKILL_FX_REACH } = await import("../src/vfx/effects/skill-art.js");
+  for (const clip of allSkillClips()) {
+    for (const k of [0, 0.35, 0.7, 1]) {
+      const pose = fxPose(clip.fx, k, 1, 0.5);
+      assert.ok(Math.abs(pose.x) <= SKILL_FX_REACH + 0.01, `${clip.key} x ${pose.x}`);
+      assert.ok(pose.y >= SKILL_FX_HIGH - 0.01 && pose.y <= SKILL_FX_LOW + 0.01, `${clip.key} y ${pose.y}`);
+    }
+  }
+});
+
+test("every skill sheet is eight wind-up, travel and recovery frames", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../assets/vfx/skills/manifest.json", import.meta.url), "utf8"));
+  const keys = new Set(allSkillClips().map((clip) => clip.art));
+  assert.equal(manifest.sheets.length, keys.size);
+  for (const sheet of manifest.sheets) {
+    assert.ok(keys.has(sheet.id), sheet.id);
+    assert.ok(sheet.frames >= 6, sheet.id);
+    assert.equal(sheet.windup + sheet.travel + sheet.recovery, sheet.frames, sheet.id);
+    assert.ok(sheet.windup >= 2 && sheet.travel >= 2 && sheet.recovery >= 2, sheet.id);
+    const buf = readFileSync(new URL(`../assets/vfx/skills/${sheet.file}`, import.meta.url));
+    assert.equal(buf.readUInt32BE(16) / sheet.frames, 160, `${sheet.id} cell width`);
+    assert.equal(buf.readUInt32BE(20), 160, `${sheet.id} cell height`);
+  }
 });

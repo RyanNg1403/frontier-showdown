@@ -100,7 +100,15 @@ export function fxPose(spec, k, dir = 1, spread = 0) {
       rot = d * t * spec.spin;
       break;
   }
-  return { x, y, s, rot, sx, sy, a: clamp(fade(spec, t), 0, 1) };
+  return {
+    x: clamp(x, -SKILL_FX_REACH, SKILL_FX_REACH),
+    y: clamp(y, SKILL_FX_HIGH, SKILL_FX_LOW),
+    s,
+    rot,
+    sx,
+    sy,
+    a: clamp(fade(spec, t), 0, 1),
+  };
 }
 
 export function fxSamples(spec, k, dir = 1) {
@@ -137,10 +145,18 @@ export function sheetFrame(sheet, phase, u = 0) {
 /** Longest side of a sheet frame, in world pixels. Tall cells must not become stage beams. */
 export const SKILL_ART_MAX = 168;
 
+/** Effect anchors stay about one fighter away from the body. Full-screen beams are not a move. */
+export const SKILL_FX_REACH = 156;
+export const SKILL_FX_HIGH = -214;
+export const SKILL_FX_LOW = 28;
+
 export function sheetDrawSize(image, pose = {}) {
   const w = Math.max(1, image?.width || 1);
   const h = Math.max(1, image?.height || 1);
-  const s = clamp(pose.s ?? 1, 0.78, 1.05);
+  // Specks still have to read. A finished icon stays about a forearm long so it
+  // sits on the move instead of covering the person performing it.
+  const longest = Math.max(w, h);
+  const s = clamp(pose.s ?? 1, longest < 64 ? 0.78 : 0.42, longest < 64 ? 1.05 : 0.72);
   const sx = clamp(pose.sx ?? 1, 0.6, 1.2);
   const sy = clamp(pose.sy ?? 1, 0.6, 1.2);
   const fit = (SKILL_ART_MAX * s) / Math.max(w, h);
@@ -180,7 +196,7 @@ export function drawSkillProjectile(ctx, cam, sheet, proj, spec) {
   const bob = Math.sin(k * Math.PI * 2) * (spec.amp || 8);
   const rot = (spec.spin || 0.4) * k * (proj.facing || 1) * Math.PI;
   drawSkillPicture(ctx, cam, frame, proj.x, proj.y + bob, {
-    s: spec.pScale || 0.72,
+    s: Math.min(spec.pScale || 0.62, 0.62),
     rot,
     sx: 1,
     sy: 1,
@@ -211,6 +227,9 @@ export const skillEffects = {
     },
     direct(fx, ctx, cam) {
       if (!fx.sheet) return;
+      // A projectile carries its own travel frames. The cast only shows the wind-up
+      // gathering in the hand, so the throw pose is not buried under a second sticker.
+      if (fx.opts.projectile && fx.phase && fx.phase !== "windup") return;
       const life = fx.life || 0.7;
       const k = clamp(fx.t / life, 0, 1);
       const phase = fx.phase || (k < 0.34 ? "windup" : k < 0.7 ? "travel" : "recovery");
