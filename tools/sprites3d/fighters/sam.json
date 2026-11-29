@@ -6,7 +6,7 @@
     "walk": 210,
     "run": 470
   },
-  "view_yaw": 20,
+  "view_yaw": 55,
   "body": {
     "gender": 1.0,
     "age": 0.62,
@@ -106,7 +106,8 @@
         "neck_cut": 680
       }
     },
-    "source": "tools/sprites3d/heads (PR #12): photo-referenced heads, rows from heads.json"
+    "source": "tools/sprites3d/heads (PR #12): photo-referenced heads, rows from heads.json",
+    "top_bias": -1
   },
   "likeness": "Section 3.1 of docs/roster-and-moves.md: slim, narrow shoulders, slightly large head on a lean neck; charcoal crew-neck knit, dark jeans, white running sneakers."
 }

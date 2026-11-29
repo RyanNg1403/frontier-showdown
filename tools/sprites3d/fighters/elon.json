@@ -6,7 +6,7 @@
     "walk": 225,
     "run": 520
   },
-  "view_yaw": 20,
+  "view_yaw": 55,
   "body": {
     "gender": 1.0,
     "age": 0.731,
@@ -114,7 +114,8 @@
         "neck_cut": 680
       }
     },
-    "source": "tools/sprites3d/heads (PR #12): photo-referenced heads, rows from heads.json"
+    "source": "tools/sprites3d/heads (PR #12): photo-referenced heads, rows from heads.json",
+    "top_bias": -1
   },
   "likeness": "Black blazer over a black tee, dark jeans, black boots; tall, broad, heavy-set with a thick neck and slight paunch."
 }

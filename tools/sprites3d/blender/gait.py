@@ -125,22 +125,23 @@ class GaitParams:
     swing_keys: tuple = ((0.25, 0.22, 0.16), (0.55, 0.6, 0.085), (0.85, 1.03, 0.045))
     # swing foot pitch keys: (swing fraction, degrees); the ends come from toe_off_pitch and strike_pitch
     swing_pitch: tuple = ((0.25, 20.0), (0.6, 4.0), (0.85, -6.0))
-    width: float = 0.085         # half the distance between the feet, metres
+    width: float = 0.12          # half the distance between the feet, metres
     crouch: float = 0.025        # constant pelvis drop, leg lengths
     bob: float = 0.022           # pelvis bob amplitude, leg lengths
+    stance_drop: float = 0.0     # extra pelvis drop at mid-stance, leg lengths, so a straight leg does not pop the head
     bob_low: float = 0.08        # cycle phase of the lowest pelvis ("down")
     lean: float = 3.0            # forward torso lean, degrees
     pelvis_tilt: float = 2.0     # extra anterior pelvis tilt
     lean_pulse: float = 1.0      # torso pitch oscillation (twice per cycle)
-    pelvis_yaw: float = 6.0
+    pelvis_yaw: float = 2.0
     pelvis_roll: float = 3.0
     shoulder_counter: float = 0.9
-    arm_swing: float = 20.0
+    arm_swing: float = 14.0
     arm_offset: float = 2.0
     arm_lag: float = 0.04
     elbow: float = 14.0
     elbow_swing: float = 16.0
-    arm_splay: float = 9.0
+    arm_splay: float = 22.0
     head_level: float = 0.8      # how much the head cancels the torso lean
     fist: float = 0.35
 
@@ -148,13 +149,13 @@ class GaitParams:
 WALK = GaitParams()
 
 RUN = GaitParams(
-    frames=10, duty=0.38, step=1.25, strike_bias=-0.12, strike_pitch=-6.0, flat_at=0.05, heel_off=0.15,
-    toe_off_pitch=52.0,
-    swing_keys=((0.2, 0.3, 0.4), (0.45, 0.62, 0.46), (0.7, 0.97, 0.27), (0.88, 1.08, 0.09)),
-    swing_pitch=((0.2, 70.0), (0.5, 40.0), (0.8, 4.0)),
-    width=0.06, crouch=0.03, bob=0.05, bob_low=0.19, lean=19.0, pelvis_tilt=5.0,
-    lean_pulse=1.5, pelvis_yaw=9.0, pelvis_roll=2.0, shoulder_counter=1.0, arm_swing=46.0, arm_offset=8.0,
-    arm_lag=0.02, elbow=84.0, elbow_swing=20.0, arm_splay=12.0, head_level=0.7, fist=1.0)
+    frames=12, duty=0.58, step=1.15, strike_bias=-0.06, strike_pitch=-6.0, flat_at=0.05, heel_off=0.18,
+    toe_off_pitch=42.0,
+    swing_keys=((0.25, 0.28, 0.22), (0.55, 0.62, 0.16), (0.8, 0.95, 0.06)),
+    swing_pitch=((0.25, 28.0), (0.6, 8.0)),
+    width=0.09, crouch=0.02, bob=0.0, bob_low=0.19, stance_drop=0.17, lean=1.0, pelvis_tilt=0.0,
+    lean_pulse=0.0, pelvis_yaw=2.0, pelvis_roll=1.0, shoulder_counter=0.4, arm_swing=28.0, arm_offset=4.0,
+    arm_lag=0.02, elbow=70.0, elbow_swing=12.0, arm_splay=16.0, head_level=0.95, fist=1.0)
 
 
 def params_from(base, overrides):
@@ -245,7 +246,12 @@ def locomotion(sk, p):
         roll = p.pelvis_roll * math.sin(2 * math.pi * ph)
         bob = -p.bob * L * math.cos(2 * math.pi * 2 * (ph - p.bob_low))
         pulse = p.lean_pulse * math.cos(2 * math.pi * 2 * (ph - p.bob_low))
-        pose.pelvis_offset = Vector((0.0, 0.0, -p.crouch * L + bob))
+        # Distance to the nearest double-support. The head pops as soon as one foot lifts,
+        # so the drop turns on immediately and holds until the feet swap.
+        half = (ph % 0.5)
+        dist = min(half, 0.5 - half)
+        level = p.stance_drop * L * min(1.0, dist / 0.05)
+        pose.pelvis_offset = Vector((0.0, 0.0, -p.crouch * L + bob - level))
         pose.pelvis = rz(yaw) @ rx(p.lean * 0.5 + p.pelvis_tilt) @ ry(roll)
         lean = p.lean + pulse
         pose.spine = (rz(yaw * 0.45) @ rx(lean * 0.8),

@@ -6,7 +6,7 @@
     "walk": 185,
     "run": 430
   },
-  "view_yaw": 20,
+  "view_yaw": 55,
   "body": {
     "gender": 1.0,
     "age": 0.815,
@@ -108,7 +108,8 @@
         "neck_cut": 680
       }
     },
-    "source": "tools/sprites3d/heads (PR #12): photo-referenced heads, rows from heads.json"
+    "source": "tools/sprites3d/heads (PR #12): photo-referenced heads, rows from heads.json",
+    "top_bias": -1
   },
   "likeness": "Navy blazer over a light grey open-collar shirt, dark trousers, brown shoes; stocky, broad chest. Black frames come from the 2D head.",
   "props": {

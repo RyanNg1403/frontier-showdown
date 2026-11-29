@@ -90,6 +90,65 @@ def quantize_rgba(img, colors):
     return np.dstack([np.asarray(q.convert("RGB")), np.where(alpha, 255, 0).astype(np.uint8)])
 
 
+def strip_cyan(rgba):
+    """Replace the portrait's bright cyan rim with the neighbouring colour. Blue eyes stay: they are
+    darker and not on the silhouette."""
+    out = np.array(rgba, copy=True)
+    r, g, b = [out[..., i].astype(np.int16) for i in range(3)]
+    alpha = out[..., 3] > 127
+    bright = alpha & (b > 185) & (g > 165) & (r < 190) & (b > r + 15)
+    edge = alpha.copy()
+    for _ in range(6):
+        er = edge.copy()
+        er[1:] &= edge[:-1]
+        er[:-1] &= edge[1:]
+        er[:, 1:] &= edge[:, :-1]
+        er[:, :-1] &= edge[:, 1:]
+        edge = er
+    # Cool rim on the silhouette, including the grey-blue left after the bright cyan is gone.
+    # Eyes sit inside the head, so the band does not reach them.
+    cool = (alpha & ~edge) & (b > r + 10) & (g > r + 4) & (b > 70) & (r < 130)
+    kill = bright | cool
+    src = out.copy()
+    for _ in range(12):
+        if not kill.any():
+            break
+        acc = np.zeros(out.shape[:2] + (3,), np.float32)
+        weight = np.zeros(out.shape[:2], np.float32)
+        good = (out[..., 3] > 127) & ~kill
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+            ys = slice(max(0, dy), out.shape[0] + min(0, dy))
+            xs = slice(max(0, dx), out.shape[1] + min(0, dx))
+            y2 = slice(max(0, -dy), out.shape[0] + min(0, -dy))
+            x2 = slice(max(0, -dx), out.shape[1] + min(0, -dx))
+            m = good[ys, xs]
+            acc[y2, x2][m] += src[ys, xs][m][:, :3]
+            weight[y2, x2][m] += 1
+        fill = (weight > 0) & kill
+        out[fill, :3] = (acc[fill] / weight[fill, None]).astype(np.uint8)
+        src = out
+        kill[fill] = False
+    return out
+
+
+def compress_front(rgba, keep=0.72):
+    """Squeeze the portrait toward its front (the right edge, the nose) so it turns with the body.
+
+    The right edge stays put, which is what the head placement lines up with the body's face."""
+    alpha = rgba[..., 3] > 127
+    if not alpha.any() or keep >= 0.99:
+        return rgba
+    ys, xs = np.nonzero(alpha)
+    top, bot, left, right = int(ys.min()), int(ys.max()), int(xs.min()), int(xs.max())
+    crop = rgba[top:bot + 1, left:right + 1]
+    width = max(2, int(round((right - left + 1) * keep)))
+    small = np.asarray(Image.fromarray(crop).resize((width, crop.shape[0]), Image.BOX))
+    out = np.zeros_like(rgba)
+    x0 = right - width + 1
+    out[top:top + small.shape[0], x0:x0 + width] = small
+    return out
+
+
 def quantize_opaque(img, colors):
     """Median-cut the opaque pixels only. Filling the clear margin stops black from taking the palette."""
     arr = np.asarray(img)
@@ -136,6 +195,11 @@ class HeadView:
         src = np.asarray(Image.open(path).convert("RGBA")).copy()
         if view_cfg.get("flip"):
             src = src[:, ::-1].copy()
+        # The portrait faces the camera and carries a cyan rim. Pull it toward the nose so it
+        # faces the same way as the body, and take the rim off before it can sit on the skull.
+        src = strip_cyan(src)
+        turn = (cfg.get("head") or {}).get("turn", 0.5)
+        src = compress_front(src, view_cfg.get("turn", turn))
         m = headmeta.measure(src, view_cfg)
         self.metrics = m
         # Pixels below the cut go; the band just above it is the "neck zone" where the 3D body wins.
@@ -409,12 +473,11 @@ def _skin_tone(img, ids):
 
 
 def ink_likeness(img, ids, view, fr, rest):
-    """Replace the 3D scalp with the likeness, still one drawing.
+    """Paint the likeness onto the body's head, still one drawing.
 
-    The likeness keeps its own colours and its own outline (hair, beard, cap, glasses). The body's
-    head is removed so a bald scalp cannot show through. Along the neck the skin fades into the
-    body's neck colour, and one outline is drawn afterwards, so there is no cut and no second edge.
-    Painted pixels are returned so the palette snap does not posterize the face onto the body."""
+    The portrait is turned toward the nose and its cyan rim is gone. It is drawn only where the
+    body's head is, so a front-facing cutout cannot hang off the back of the skull. Whatever of the
+    scalp the portrait does not cover takes the portrait's hair colour. One outline is drawn afterwards."""
     rgba, zone, pivot = view.get(head_tilt(fr["head"], rest))
     img = img.copy()
     ids = ids.copy()
@@ -434,7 +497,8 @@ def ink_likeness(img, ids, view, fr, rest):
     if not face.any():
         return img, ids, painted
     skin = _skin_tone(img, ids)
-    # Drop the generated scalp. Hair and the beard come from the likeness, not from that mesh.
+    # The turned portrait is the head, including its hair. The generated scalp would show as a
+    # second shape behind it.
     scalp = np.isin(ids, HEAD_PARTS)
     img[scalp] = 0
     ids = np.where(scalp, 0, ids)
@@ -443,7 +507,6 @@ def ink_likeness(img, ids, view, fr, rest):
         span = max(1, int(rows.max() - rows.min()))
         t = np.clip((np.arange(CELL) - int(rows.min())) / span, 0, 1).astype(np.float32)
         band = zl & face
-        # Dark pixels are hair, beard, glasses and pupils. Leave them. Only skin takes the neck.
         dark = layer[..., :3].max(axis=-1) < 90
         mix = band & ~dark
         if mix.any():
@@ -456,6 +519,12 @@ def ink_likeness(img, ids, view, fr, rest):
     img[paint] = layer[paint]
     img[paint, 3] = 255
     ids = np.where(paint & (ids == 0), 1, ids)
+    # The 3D neck can bulge out behind the jaw as a second lump. Keep the neck under the chin only.
+    if paint.any():
+        chin = int(np.nonzero(paint.any(axis=1))[0].max())
+        bulge = (ids == 3) & (np.arange(CELL)[:, None] < chin - 1) & ~paint
+        img[bulge] = 0
+        ids = np.where(bulge, 0, ids)
     return img, ids, paint
 
 

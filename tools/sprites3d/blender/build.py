@@ -121,7 +121,7 @@ def build(cfg):
     for obj, g in garments:
         toon.assign(obj, toon.make_toon_material(g["name"], g["color"], contrast=contrast * g.get("contrast", 1.0)))
     objs = [skin] + [o for o, _ in garments]
-    rig.rotation_euler = (0.0, 0.0, math.radians(90.0 - cfg.get("view_yaw", 20.0)))
+    rig.rotation_euler = (0.0, 0.0, math.radians(90.0 - cfg.get("view_yaw", 55.0)))
     bpy.context.view_layer.update()
     return body, rig, rest, feet, objs
 

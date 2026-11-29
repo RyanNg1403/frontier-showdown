@@ -6,7 +6,7 @@
     "walk": 215,
     "run": 480
   },
-  "view_yaw": 20,
+  "view_yaw": 55,
   "body": {
     "gender": 1.0,
     "age": 0.615,
@@ -94,7 +94,8 @@
         "neck_cut": 682
       }
     },
-    "source": "tools/sprites3d/heads (PR #12): photo-referenced heads, rows from heads.json"
+    "source": "tools/sprites3d/heads (PR #12): photo-referenced heads, rows from heads.json",
+    "top_bias": -1
   },
   "likeness": "Untucked dusty-pink button-down, dark jeans, grey sneakers; lean, slightly lanky, long arms.",
   "props": {
