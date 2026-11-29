@@ -43,6 +43,8 @@ export function createHud(rootEl, ui) {
   let mode = null;
   const queue = [];
   let announcing = false;
+  // Fight is held until the match actually leaves intro, so the banner matches the phase.
+  let fightBannerHeld = false;
 
   function makeSide(i) {
     const cls = i === 0 ? "is-p1" : "is-p2";
@@ -360,10 +362,16 @@ export function createHud(rootEl, ui) {
         fellMidRound.clear();
         const final = e.final ?? state?.sides?.every((s) => s.roundWins === (state.roundsToWin || 2) - 1);
         announce(final ? "Final Round" : `Round ${e.round ?? state?.round ?? 1}`, final ? "final" : "round");
-        if (!e.waitForFight) announce("Fight!", "fight");
+        fightBannerHeld = !!(e.waitForFight || e.announceFight === false);
+        if (!fightBannerHeld) announce("Fight!", "fight");
         break;
       }
+      case "fight":
       case "fightStart":
+        if (fightBannerHeld) {
+          fightBannerHeld = false;
+          announce("Fight!", "fight");
+        }
         break;
       case "hit":
         if (e.kind === "super" || (e.damage || 0) > 100) shake("sm");

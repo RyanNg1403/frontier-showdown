@@ -166,7 +166,7 @@ export class Match {
       round: this.round,
       final: this.isFinalRound(),
       maxRounds: this.roundsToWin * 2 - 1,
-      fightDelay: this.skipIntro ? 0 : (this.introLength() - 45) / 60,
+      fightDelay: this.skipIntro ? 0 : this.introLength() / 60,
       announceFight: false,
     });
     if (this.skipIntro) this.beginFight();
@@ -262,15 +262,7 @@ export class Match {
   updatePhase() {
     switch (this.phase) {
       case "intro":
-        if (this.phaseFrame === this.introLength() - 45) this.say("FIGHT!", "", 50);
-        if (this.phaseFrame >= this.introLength()) {
-          this.setPhase("fight");
-          for (const s of this.sides) {
-            const p = this.point(s.side);
-            if (p.state === "intro") p.setState("idle");
-          }
-          this.emit("fight", { round: this.round });
-        }
+        if (this.phaseFrame >= this.introLength()) this.beginFight();
         break;
       case "fight":
         if (this.freezeFrames > 0) break;

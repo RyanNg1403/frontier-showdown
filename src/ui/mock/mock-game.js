@@ -84,7 +84,7 @@ export function createMockGame({ canvas = null, roster = MOCK_ROSTER, stages = M
         f.recoverable = f.maxHealth;
       }
     }
-    events.emit("roundStart", { round: state.round, final: state.sides.every((s) => s.roundWins === state.roundsToWin - 1) });
+    events.emit("roundStart", { round: state.round, final: state.sides.every((s) => s.roundWins === state.roundsToWin - 1), announceFight: false });
   }
 
   const active = (i) => state.sides[i].fighters[state.sides[i].active];
