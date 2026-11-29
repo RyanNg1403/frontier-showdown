@@ -31,6 +31,7 @@ from collections import deque
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+import generate
 import headgrade
 import headmeta
 
@@ -595,6 +596,17 @@ def _face_hints(cfg):
         face["portrait"] = os.path.normpath(os.path.join(HERE, "..", image))
     if tq.get("neck_cut"):
         face["neck_cut"] = int(tq["neck_cut"])
+    face["skin"] = _hex(cfg.get("skin"), (220, 176, 150))
+    face["hair_rgb"] = _hex((cfg.get("hair") or {}).get("color") if isinstance(cfg.get("hair"), dict) else None, (70, 48, 32))
+    outfit = cfg.get("outfit") or []
+    def _kind(kind, fallback):
+        for item in outfit:
+            if item.get("kind") == kind:
+                return _hex(item.get("color"), fallback)
+        return fallback
+    face["shirt"] = _kind("top", (58, 60, 70))
+    face["pants"] = _kind("bottom", (36, 40, 56))
+    face["shoes"] = _kind("shoes", (230, 230, 232))
     return face
 
 
@@ -1117,13 +1129,15 @@ def finish(raw, meta, heads, view_name, anim_name="", hair_rgb=(48, 36, 28), hin
     view = heads.get(headmeta.resolve_view(heads, view_name)) if heads else None
     if view_name == "profile" and heads.get("threequarter") is not None:
         view = heads["threequarter"]
+    del view, hair_rgb  # the drawing does not use the portrait or the beauty pass
     out, masks = [], []
+    hints = hints or {}
     for i, (img, ids) in enumerate(raw):
-        mask = np.zeros(img.shape[:2], bool)
-        if view is not None:
-            img, ids, mask = ink_likeness(img, ids, view, meta["frames"][i], meta.get("head_rest"), hair_rgb, hints)
-        out.append(outer_outline(img))
-        masks.append(mask)
+        del img  # the toon colours stay off the sprite
+        drawn = generate.generate_person(ids, meta["frames"][i], hints, anim_name)
+        drawn = outer_outline(drawn)
+        out.append(drawn)
+        masks.append(drawn[..., 3] > 0)
     return out, masks
 
 
