@@ -239,86 +239,265 @@ def _blit(img, art, x0, y0, pal):
                 img[yy, xx] = pal[ch]
 
 
-def _draw_head(img, ids, fr, hints, pal, anim):
-    head = np.isin(ids, (1, 2))
-    if not head.any() or "head" not in fr:
+def _top(mask):
+    ys, xs = np.nonzero(mask)
+    if len(ys) == 0:
+        return None
+    y = int(ys.min())
+    row = xs[ys <= y + 2]
+    return float(np.median(row)), float(y)
+
+
+def _fill_poly(img, pts, color):
+    pts = [(float(x), float(y)) for x, y in pts if x is not None]
+    if len(pts) < 3:
         return
-    tip = fr["head"]["tip"]
-    crown = int(round(tip[1]))
-    cx = int(round(tip[0]))
-    if anim == "walk_fwd":
-        # 244 - crown is the foot-to-top. Keep it inside 190–200.
-        crown = int(np.clip(crown, ANCHOR_Y - 200, ANCHOR_Y - 190))
-    art = _ART.get(hints.get("id"))
-    if art is None:
-        art = _generic(hints)
-    rows = _rows(art)
-    y0 = max(0, crown)
-    x0 = cx - len(rows[0]) // 2
-    _blit(img, art, x0, y0, pal)
-    # A short neck of the same skin, stopping at the shirt. No skin on the sweater.
+    ys = [p[1] for p in pts]
+    y0, y1 = int(max(0, min(ys))), int(min(img.shape[0] - 1, max(ys)))
+    for y in range(y0, y1 + 1):
+        cuts = []
+        for i in range(len(pts)):
+            x0, yy0 = pts[i]
+            x1, yy1 = pts[(i + 1) % len(pts)]
+            if (yy0 <= y < yy1) or (yy1 <= y < yy0):
+                cuts.append(x0 + (y - yy0) / (yy1 - yy0) * (x1 - x0))
+        cuts.sort()
+        for i in range(0, len(cuts) - 1, 2):
+            a, b = int(cuts[i]), int(cuts[i + 1])
+            a = max(0, a)
+            b = min(img.shape[1] - 1, b)
+            if b >= a:
+                img[y, a:b + 1] = color
+
+
+def _near(mask, ax, ay):
+    """The pixel of this limb closest to a point. That is the shoulder or the hip."""
+    ys, xs = np.nonzero(mask)
+    if len(ys) == 0:
+        return None
+    d = (xs - ax) ** 2 + (ys - ay) ** 2
+    i = int(np.argmin(d))
+    return float(xs[i]), float(ys[i])
+
+
+def _shirt(img, ids, pal):
+    """A shirt whose top corners are the shoulders, so a sleeve can start inside it."""
     torso = np.isin(ids, (4, 14))
     if not torso.any():
+        return None
+    tys, txs = np.nonzero(torso)
+    collar_y = float(tys.min())
+    mid = float(np.median(txs))
+    # Jackets keep the sleeve on the outer-arm ids. A bare arm is id 5 or 6.
+    left = _near(np.isin(ids, (5, 15)), mid, collar_y) or (mid - 16, collar_y)
+    right = _near(np.isin(ids, (6, 16)), mid, collar_y) or (mid + 16, collar_y)
+    hip_l = _top(ids == 10)
+    hip_r = _top(ids == 11)
+    ys, xs = np.nonzero(torso)
+    hem = float(ys.max())
+    mid = float(np.median(xs))
+    if hip_l is None:
+        hip_l = (mid - 10, hem)
+    if hip_r is None:
+        hip_r = (mid + 10, hem)
+    # Pull the shoulder points out to the arm, and down a little so the seam is thick.
+    ls = (left[0] - 2, left[1] + 2)
+    rs = (right[0] + 2, right[1] + 2)
+    _fill_poly(img, [ls, rs, (hip_r[0] + 4, hem), (hip_l[0] - 4, hem)], pal["shirt"])
+    return ls, rs, (hip_l[0], hem), (hip_r[0], hem)
+
+
+def _attached_arm(img, ids, arm, hand_id, shoulder, pal):
+    """The sleeve starts inside the shoulder and the hand sits on the wrist."""
+    if arm is None or not arm.any() or shoulder is None:
         return
-    collar = int(np.nonzero(torso.any(1))[0].min())
-    chin = y0 + len(rows) - 1
-    neck_x = cx
-    for y in range(chin, min(collar, img.shape[0])):
-        half = 3
-        x0n, x1n = neck_x - half, neck_x + half
-        img[y, max(0, x0n):min(img.shape[1], x1n + 1)] = pal["skin"]
-
-
-def _generic(hints):
-    """The other twelve, in the same pixels, with the feature that names them."""
-    hair = hints.get("hair") or "short"
-    beard = hints.get("beard") == "beard"
-    cap = hair == "cap"
-    bald = hair == "bald"
-    bangs = hair == "bangs"
-    long = hair == "long"
-    curls = hair == "curls"
-    receding = hair == "receding" or hair == "high"
-    g = "K" if hints.get("glasses") else "S"
-    if curls:
-        a, b = "..h.H.h.H.h.Hh..", ".hHHSSSSSSSSSHHh."
-    elif bangs:
-        a, b = "...HHHHHHHHHHH..", "..HHSSSSSSSSSSHH."
-    elif cap:
-        a, b = "..CCCCCCCCCCCCC.", ".CCCSSSSSSSSCCC."
-    elif bald:
-        a, b = "....SSSSSSSSSS..", "..SSSSSSSSSSSS.."
-    elif receding:
-        a, b = ".....HHHHHHH....", "...SSSSSSSSSS..."
-    elif long:
-        a, b = "..HHHHHHHHHHHH..", ".HHSSSSSSSSSSSHH"
+    line = _polyline(arm, 6)
+    ys, xs = np.nonzero(np.isin(ids, (4, 14)))
+    mid = float(np.median(xs)) if len(xs) else shoulder[0]
+    # Step from the shoulder into the chest so the sleeve and the shirt are one shape.
+    start = (shoulder[0] * 0.35 + mid * 0.65, shoulder[1] + 8)
+    pts = [start, shoulder] + line
+    r = max(6, _radius(arm))
+    for a, b in zip(pts, pts[1:]):
+        _capsule(img, a, b, r, pal["shirt"])
+    end = line[-1] if line else start
+    hand = ids == hand_id
+    if hand.any():
+        hys, hxs = np.nonzero(hand)
+        hx, hy = float(np.median(hxs)), float(np.median(hys))
+        # Keep the hand on the wrist even if the mask sits a few pixels off.
+        hx = end[0] * 0.45 + hx * 0.55
+        hy = end[1] * 0.45 + hy * 0.55
     else:
-        a, b = "...HHHHHHHHHHH..", "..HHSSSSSSSSSSHH."
-    eye = f".S{g}WWbP{g}SS{g}WWbPSS."
-    mouth = ".SSSSSSSMMMMSSSS.."
-    chin = "..zzzSSSSSSSSzz..." if beard else "...SSSSSSSSSS...."
-    rows = [a, a, b, b, eye[:18].ljust(18), ".SSSSSSSnSSSSSSS.", mouth[:18].ljust(18),
-            ".SSSSSSSSSSSSSSS.", chin[:18].ljust(18), "...SSSSSSSSSS....", ".....SSSSSS......",
-            "......SSSS......."]
-    return "\n".join(r[:18].ljust(18) for r in rows)
+        hx, hy = end
+    _disc(img, hx, hy, max(5, r - 1), pal["skin"])
+
+
+def _attached_leg(img, ids, leg_id, shoe_id, hip, pal):
+    leg = ids == leg_id
+    if not leg.any():
+        return
+    line = _polyline(leg, 6)
+    start = (hip[0], hip[1] - 12) if hip is not None else line[0]
+    pts = [start] + line
+    r = max(6, _radius(leg))
+    for a, b in zip(pts, pts[1:]):
+        _capsule(img, a, b, r, pal["pants"])
+    _shoe(img, ids == shoe_id, pal["shoe"])
+
+
+def _oval(img, cx, cy, rx, ry, color):
+    for y in range(int(cy - ry), int(cy + ry) + 1):
+        if y < 0 or y >= img.shape[0] or ry == 0:
+            continue
+        t = (y - cy) / ry
+        if abs(t) > 1:
+            continue
+        half = rx * np.sqrt(max(0, 1 - t * t))
+        x0, x1 = int(cx - half), int(cx + half)
+        img[y, max(0, x0):min(img.shape[1], x1 + 1)] = color
+
+
+def _face(img, cx, crown, hints, pal):
+    """Eyes with a white, an iris and a pupil. A nose. A mouth. Hair for this person."""
+    fid = hints.get("id")
+    hair = hints.get("hair") or "short"
+    W, H = 30, 34
+    if fid == "geoffrey":
+        W, H = 26, 36
+    canvas = np.zeros((H, W, 4), np.uint8)
+    skin, shade = pal["S"], pal["s"]
+    for y in range(H):
+        t = y / max(1, H - 1)
+        if fid == "sam":
+            half = 8 + (6 if t < 0.72 else int(6 - (t - 0.72) * 22))
+        elif fid == "dario":
+            half = 11 if t < 0.78 else int(11 - (t - 0.78) * 18)
+        elif fid == "geoffrey":
+            half = 7 + (4 if 0.12 < t < 0.8 else 0) - int(max(0, t - 0.75) * 16)
+        else:
+            half = 10 if t < 0.75 else int(10 - (t - 0.75) * 20)
+        half = max(3, half)
+        canvas[y, W // 2 - half:W // 2 + half + 1] = skin
+        # A shadow on the far cheek, the same step the shirt uses.
+        canvas[y, W // 2 - half:W // 2 - half + 2] = shade
+    # Hair.
+    hair_c, hair_d = pal["H"], pal["h"]
+    if fid == "feifei" or hair == "long":
+        canvas[:, 0:5] = hair_c
+        canvas[:, W - 5:W] = hair_c
+        canvas[:7, 4:W - 4] = hair_c
+    elif fid == "sam" or hair == "high":
+        canvas[0:3, 8:W - 8] = hair_c
+        canvas[3:6, 6:W - 6] = hair_c
+        canvas[1:4, 7:12] = hair_d
+        canvas[2:5, W - 12:W - 6] = hair_d
+    elif fid == "dario" or hair == "curls":
+        canvas[:7, 3:W - 3] = hair_c
+        for x in range(3, W - 3, 4):
+            canvas[0:3, x:x + 2] = hair_d
+            canvas[6:9, x + 1:x + 3] = hair_c
+    elif fid == "geoffrey":
+        canvas[0:2, 8:W - 8] = pal["w"]
+        canvas[2:H - 8, 1:5] = pal["w"]
+        canvas[2:H - 8, W - 5:W - 1] = pal["w"]
+    elif hair == "receding":
+        canvas[0:4, 9:W - 9] = hair_c
+        canvas[4:8, 2:6] = hair_c
+        canvas[4:8, W - 6:W - 2] = hair_c
+    elif hair == "bald":
+        pass
+    elif hair == "cap":
+        canvas[:8, 3:W - 3] = pal["C"]
+        canvas[7:10, 2:W - 2] = pal["C"]
+    elif hair == "bangs":
+        canvas[:6, 3:W - 3] = hair_c
+    else:
+        canvas[:6, 4:W - 4] = hair_c
+        canvas[6:9, 3:7] = hair_c
+        canvas[6:9, W - 7:W - 3] = hair_c
+    # Eyes. Not a dot: white, iris, pupil. Placed before the hair so Fei-Fei's
+    # side hair can be painted around them.
+    eye_y = 12 if fid == "sam" else (14 if fid == "geoffrey" else 11)
+    if fid == "feifei":
+        eye_y = 10
+    for ex in (8, 18):
+        canvas[eye_y:eye_y + 4, ex:ex + 6] = pal["W"]
+        canvas[eye_y + 1:eye_y + 3, ex + 2:ex + 5] = pal["b"]
+        canvas[eye_y + 1:eye_y + 3, ex + 3:ex + 5] = pal["P"]
+    if hints.get("glasses") or fid in ("dario", "demis", "yann", "liang"):
+        frame = pal["K"]
+        for ex in (7, 17):
+            canvas[eye_y - 1, ex:ex + 8] = frame
+            canvas[eye_y + 4, ex:ex + 8] = frame
+            canvas[eye_y - 1:eye_y + 5, ex] = frame
+            canvas[eye_y - 1:eye_y + 5, ex + 7] = frame
+        canvas[eye_y + 1, 14:18] = frame
+    # Nose, a short column, not a pixel.
+    nx = W // 2 - 1
+    canvas[eye_y + 5:eye_y + 9, nx:nx + 2] = shade
+    canvas[eye_y + 8, nx - 1:nx + 3] = shade
+    # Mouth, two rows so it is not a dash.
+    my = eye_y + 12
+    if fid == "geoffrey":
+        canvas[my:my + 1, 11:18] = pal["M"]
+    elif fid == "dario":
+        canvas[my:my + 2, 9:21] = pal["M"]
+        canvas[my, 10:20] = pal["s"]
+    else:
+        canvas[my:my + 2, 10:20] = pal["M"]
+        canvas[my, 11:19] = shade
+    if hints.get("beard") == "beard" or fid == "demis":
+        canvas[my + 2:H - 2, 8:W - 8] = pal["z"]
+        canvas[my + 2:my + 4, 12:18] = skin
+    # Blit. The crown is the top of this drawing.
+    y0 = int(crown)
+    x0 = int(cx - W // 2)
+    h, w = canvas.shape[:2]
+    for y in range(h):
+        for x in range(w):
+            if canvas[y, x, 3] == 0:
+                continue
+            yy, xx = y0 + y, x0 + x
+            if 0 <= yy < img.shape[0] and 0 <= xx < img.shape[1]:
+                img[yy, xx] = canvas[y, x]
+    return y0 + h
+
+
+def _neck(img, cx, chin, collar, pal):
+    """Skin from the jaw into the collar. It stops a few pixels into the shirt."""
+    if collar is None:
+        return
+    y1 = min(img.shape[0] - 1, int(collar) + 4)
+    for y in range(int(chin), y1 + 1):
+        half = 5 if y < collar else 4
+        img[y, max(0, cx - half):min(img.shape[1], cx + half + 1)] = pal["skin"]
 
 
 def generate_person(ids, fr, hints, anim):
     """A blank cell, then one drawing. The render's colours are not used."""
     img = np.zeros((256, 256, 4), np.uint8)
     pal = _palette(hints)
-    # Far limbs, then the near legs, then the shirt over the hips, then the arms.
-    order = (
-        (11, "pants"), (13, "shoe"), (6, "shirt"), (8, "skin"),
-        (10, "pants"), (12, "shoe"),
-        (4, "shirt"), (14, "shirt"),
-        (5, "shirt"), (7, "skin"),
-    )
-    for pid, key in order:
-        mask = ids == pid
-        if key == "shoe":
-            _shoe(img, mask, pal["shoe"])
-        else:
-            _paint_part(img, mask, pal[key])
-    _draw_head(img, ids, fr, hints, pal, anim)
+    shoulders = _shirt(img, ids, pal)
+    if shoulders is None:
+        return img
+    left_s, right_s, hip_l, hip_r = shoulders
+    # Legs first so the hem covers the hip, then the sleeves from inside the shoulder.
+    _attached_leg(img, ids, 11, 13, hip_r, pal)
+    _attached_leg(img, ids, 10, 12, hip_l, pal)
+    # Shirt again over the hips so the join is cloth, not a gap.
+    _shirt(img, ids, pal)
+    _attached_arm(img, ids, np.isin(ids, (6, 16)), 8, right_s, pal)
+    _attached_arm(img, ids, np.isin(ids, (5, 15)), 7, left_s, pal)
+    head = np.isin(ids, (1, 2))
+    if head.any() and "head" in fr:
+        tip = fr["head"]["tip"]
+        crown = int(round(tip[1]))
+        cx = int(round(tip[0]))
+        if anim == "walk_fwd":
+            crown = int(np.clip(crown, ANCHOR_Y - 200, ANCHOR_Y - 190))
+        chin = _face(img, cx, crown, hints, pal)
+        torso = np.isin(ids, (4, 14))
+        collar = int(np.nonzero(torso.any(1))[0].min()) if torso.any() else None
+        _neck(img, cx, chin - 6, collar, pal)
     return img
