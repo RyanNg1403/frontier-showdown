@@ -931,32 +931,56 @@ def _flat_poster(path, width=38, colors=12, neck_cut=None):
     return out
 
 
-def _match_neck(poster, skin):
-    """Move the portrait's skin onto the neck colour. Hair, eyes and glasses stay."""
+def _match_neck(poster, skin, hair):
+    """Two flat skin tones and two flat hair tones, the same bands as the shirt.
+
+    The shapes stay: which pixels are skin, hair, or the eyes. The photographic
+    gradient does not."""
     out = poster.copy()
     rgb = out[..., :3].astype(np.int16)
     al = out[..., 3] > 40
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
     luma = r + g + b
-    skin_m = al & (r > g + 8) & (r > b + 14) & (r > 130) & (luma > 340) & (luma < 720)
-    if not skin_m.any():
-        return out
-    med = np.median(rgb[skin_m], axis=0)
-    delta = np.array(skin, np.int16) - med
-    shifted = np.clip(rgb + delta, 0, 255).astype(np.uint8)
-    out[skin_m, :3] = shifted[skin_m]
+    sat = np.maximum(np.maximum(r, g), b) - np.minimum(np.minimum(r, g), b)
+    skin_m = al & (r > 150) & (r > g + 8) & (r > b + 12) & (luma > 380)
+    white = al & ~skin_m & (sat < 42) & (luma > 500)
+    hair_m = al & ~skin_m & ~white
+    shade = np.clip(np.array(skin, np.int16) - 36, 0, 255).astype(np.uint8)
+    hair_c = np.array(hair, np.uint8)
+    hair_d = np.clip(hair_c.astype(np.int16) - 32, 0, 255).astype(np.uint8)
+    if skin_m.any():
+        med = np.median(luma[skin_m])
+        out[skin_m & (luma >= med), :3] = np.array(skin, np.uint8)
+        out[skin_m & (luma < med), :3] = shade
+    if hair_m.any():
+        med = np.median(luma[hair_m])
+        out[hair_m & (luma >= med), :3] = hair_c
+        out[hair_m & (luma < med), :3] = hair_d
+    # Eye whites and teeth stay one flat light colour, not a photo highlight.
+    out[white, :3] = (236, 232, 224)
+    # The jaw is skin. White or brown pixels there are the cheek, not a second colour of hair.
+    hh, ww = out.shape[:2]
+    jaw = np.zeros(al.shape, bool)
+    jaw[int(hh * 0.62):, int(ww * 0.18):int(ww * 0.82)] = True
+    dark = luma < 110
+    cheek = jaw & al & ~dark
+    if cheek.any() and skin_m.any():
+        med = np.median(luma[skin_m])
+        out[cheek & (luma >= med), :3] = np.array(skin, np.uint8)
+        out[cheek & (luma < med), :3] = shade
     return out
 
 
-def _stamp_flat_head(img, head, painted, path, skin, neck_cut=None, black_hair=False):
+def _stamp_flat_head(img, head, painted, path, skin, hair, neck_cut=None, black_hair=False):
     """A larger head, in flat colours, sitting on the body's crown. The top does not grow."""
-    poster = _match_neck(_flat_poster(path, neck_cut=neck_cut), skin)
+    poster = _match_neck(_flat_poster(path, neck_cut=neck_cut, colors=12), skin, hair)
     hys, hxs = np.nonzero(head)
     top = int(hys.min())
     cx = int(round((hxs.min() + hxs.max()) / 2))
     ph, pw = poster.shape[:2]
     y0 = top
     x0 = cx - pw // 2
+    face = np.zeros(img.shape[:2], bool)
     ys, xs = np.nonzero(poster[..., 3] > 40)
     for y, x in zip(ys.tolist(), xs.tolist()):
         yy, xx = y0 + int(y), x0 + int(x)
@@ -967,11 +991,74 @@ def _stamp_flat_head(img, head, painted, path, skin, neck_cut=None, black_hair=F
             continue
         img[yy, xx] = poster[y, x]
         painted[yy, xx] = True
+        face[yy, xx] = True
         if black_hair and (y < ph * 0.36 or x < pw * 0.22 or x > pw * 0.78):
             r, g, b = (int(c) for c in poster[y, x, :3])
             # Crown and the hair beside the face. The eyes sit in the centre and stay.
             if not (r > 160 and r > b + 20):
                 img[yy, xx, :3] = (10, 8, 8)
+    return face
+
+
+def _seat_on_shoulders(img, ids, face, painted, skin):
+    """The jaw is the top of the body, not a picture in front of it.
+
+    Shoulder pixels beside the ears are removed, and a neck of the same skin
+    continues from the chin into the shirt."""
+    if face is None or not face.any():
+        return
+    rows = np.nonzero(face.any(1))[0]
+    top, bot = int(rows.min()), int(rows.max())
+    span = np.nonzero(face[bot])[0]
+    if len(span) < 2:
+        span = np.nonzero(face[max(top, bot - 2):bot + 1].any(0))[0]
+    if len(span) == 0:
+        return
+    mid = int((int(span.min()) + int(span.max())) / 2)
+    jaw = int(span.max() - span.min() + 1)
+    neck_w = max(8, jaw // 3)
+    # Torso and upper arms that touch the head. A fist with a gap of transparency stays.
+    body = np.isin(ids, (4, 5, 6, 7, 8, 14)) & (img[..., 3] > 0) & ~face
+    for y in range(top, bot + 1):
+        xs = np.nonzero(face[y])[0]
+        if len(xs) == 0:
+            continue
+        left, right = int(xs.min()), int(xs.max())
+        x = left - 1
+        while x >= 0 and body[y, x]:
+            img[y, x] = 0
+            x -= 1
+        x = right + 1
+        while x < img.shape[1] and body[y, x]:
+            img[y, x] = 0
+            x += 1
+    # The chin is as wide as the jaw, then it narrows into a neck. Shoulder pixels
+    # under the jaw are cleared so they cannot show behind it.
+    skin_px = np.array(list(int(c) for c in skin) + [255], np.uint8)
+    neck_rows = 12
+    for i, y in enumerate(range(bot + 1, min(img.shape[0], bot + 1 + neck_rows))):
+        t = i / max(1, neck_rows - 1)
+        half = int(round(jaw / 2 - (jaw / 2 - neck_w / 2) * min(1.0, t * 1.15)))
+        half = max(neck_w // 2, half)
+        x0, x1 = max(0, mid - half), min(img.shape[1] - 1, mid + half)
+        img[y, x0:x1 + 1] = skin_px
+        face[y, x0:x1 + 1] = True
+        painted[y, x0:x1 + 1] = True
+        if i < 8:
+            reach = jaw // 2 + 4
+            for x in range(max(0, mid - reach), min(img.shape[1], mid + reach + 1)):
+                if x0 <= x <= x1:
+                    continue
+                if y < body.shape[0] and body[y, x]:
+                    img[y, x] = 0
+        # Close a hole under the hair or the jaw so the outline is one shape.
+        above = img[y - 1]
+        # Extend hair down into a gap. Do not spread the neck skin into a slab.
+        is_skin = np.abs(above[:, :3].astype(np.int16) - np.array(skin, np.int16)).sum(1) < 36
+        hole = (img[y, :, 3] == 0) & face[y - 1] & ~is_skin
+        img[y, hole] = above[hole]
+        face[y, hole] = True
+        painted[y, hole] = True
 
 
 def ink_likeness(img, ids, view, fr, rest, hair_rgb, hints=None):
@@ -1002,11 +1089,12 @@ def ink_likeness(img, ids, view, fr, rest, hair_rgb, hints=None):
 
     path = hints.get("portrait")
     if path and os.path.isfile(path):
-        _stamp_flat_head(
-            img, head, painted, path, skin,
+        face = _stamp_flat_head(
+            img, head, painted, path, skin, hair,
             neck_cut=hints.get("neck_cut"),
             black_hair=hints.get("id") == "feifei",
         )
+        _seat_on_shoulders(img, ids, face, painted, skin)
 
     # One pixel of the crown above the skull, only directly over it, so the head
     # keeps its height without a patch hanging off the side.
