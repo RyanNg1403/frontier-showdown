@@ -6,7 +6,7 @@
     "walk": 195,
     "run": 450
   },
-  "view_yaw": 55,
+  "view_yaw": 80,
   "body": {
     "gender": 1.0,
     "age": 0.692,
@@ -93,8 +93,7 @@
         "neck_cut": 680
       }
     },
-    "source": "tools/sprites3d/heads (PR #12): photo-referenced heads, rows from heads.json",
-    "top_bias": -1
+    "source": "tools/sprites3d/heads (PR #12): photo-referenced heads, rows from heads.json"
   },
   "likeness": "All black: black crewneck, black trousers; short, slight, upright. Shaved head, beard and cobalt glasses come from the 2D head."
 }

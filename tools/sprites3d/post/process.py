@@ -195,11 +195,12 @@ class HeadView:
         src = np.asarray(Image.open(path).convert("RGBA")).copy()
         if view_cfg.get("flip"):
             src = src[:, ::-1].copy()
-        # The portrait faces the camera and carries a cyan rim. Pull it toward the nose so it
-        # faces the same way as the body, and take the rim off before it can sit on the skull.
+        # The body is turned toward the camera, the same way this portrait faces. Strip the cyan
+        # rim. Do not squash the painting; that blur is what made the face unreadable.
         src = strip_cyan(src)
-        turn = (cfg.get("head") or {}).get("turn", 0.5)
-        src = compress_front(src, view_cfg.get("turn", turn))
+        turn = (cfg.get("head") or {}).get("turn", 1.0)
+        if turn < 0.99:
+            src = compress_front(src, view_cfg.get("turn", turn))
         m = headmeta.measure(src, view_cfg)
         self.metrics = m
         # Pixels below the cut go; the band just above it is the "neck zone" where the 3D body wins.
@@ -259,7 +260,8 @@ class HeadView:
                 zone = zone.rotate(-t, resample=Image.NEAREST, center=(r, r))
                 hair = hair.rotate(-t, resample=Image.NEAREST, center=(r, r))
             size = max(1, round(2 * r * self.scale))
-            small = canvas.resize((size, size), Image.BOX)
+            # Nearest keeps the eyes and the hairline. An area average turns them into a blur.
+            small = canvas.resize((size, size), Image.NEAREST)
             face_colors = max(int(self.colors), 36)
             hm = np.asarray(hair.resize((size, size), Image.NEAREST)) > 127
             if self.hair_colors and hm.any():

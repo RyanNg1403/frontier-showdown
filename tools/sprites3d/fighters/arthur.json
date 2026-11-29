@@ -6,7 +6,7 @@
     "walk": 250,
     "run": 560
   },
-  "view_yaw": 55,
+  "view_yaw": 80,
   "body": {
     "gender": 1.0,
     "age": 0.569,
@@ -117,8 +117,7 @@
         "neck_cut": 682
       }
     },
-    "source": "tools/sprites3d/heads (PR #12): photo-referenced heads, rows from heads.json",
-    "top_bias": -1
+    "source": "tools/sprites3d/heads (PR #12): photo-referenced heads, rows from heads.json"
   },
   "likeness": "Dark-navy suit, white shirt, dark-blue tie; tall and lean, long limbs.",
   "props": {

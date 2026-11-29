@@ -6,7 +6,7 @@
     "walk": 190,
     "run": 440
   },
-  "view_yaw": 55,
+  "view_yaw": 80,
   "body": {
     "gender": 1.0,
     "age": 0.631,
@@ -90,7 +90,7 @@
       }
     },
     "source": "tools/sprites3d/heads (PR #12): photo-referenced heads, rows from heads.json",
-    "top_bias": -2
+    "top_bias": -1
   },
   "likeness": "Black turtleneck with sleeves pushed to the forearms, dark jeans, dark sneakers; slim-to-medium."
 }
