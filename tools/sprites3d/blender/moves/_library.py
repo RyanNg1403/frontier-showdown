@@ -182,18 +182,26 @@ def crouch_launcher(S, fd, side="r", extra=None, vfx=None):
 
 
 def sweep(S, fd, side="r", extra=None, vfx=None):
-    """Low spinning sweep with the rear leg, hand on the floor."""
-    k, a, r = timing(*fd)
+    """Low sweep. The rear leg passes through the middle of the turn instead of popping
+    from cocked behind the body to fully extended in one cell."""
+    k, _a, r = timing(*fd)
     C = crouch(S)
     f = side + "f"
-    load = {"pz": C["pz"] - 0.08, "pyaw": C["pyaw"] + 20, "syaw": C["syaw"] + 10, f: (-0.25, 0.25, 0.02),
-            "lh": (0.6, -0.9, 0.2)}
-    strike = {f: (1.0, -0.05, 0.03), side + "fp": 30.0, "pz": C["pz"] - 0.12, "pyaw": C["pyaw"] + 85,
-              "syaw": C["syaw"] + 55, "spitch": 28.0, "lfy": 70.0, "lh": (0.55, -0.95, 0.25),
-              "rh": (-0.1, -0.4, 0.4), "rko": 0.95}
+    wind = {"pz": C["pz"] - 0.04, "pyaw": C["pyaw"] - 18, "syaw": C["syaw"] - 12,
+            f: (-0.12, 0.18, 0.02), "lh": (0.35, -0.45, 0.12)}
+    load = {"pz": C["pz"] - 0.08, "pyaw": C["pyaw"] - 8, "syaw": C["syaw"] - 4,
+            f: (0.05, 0.12, 0.03), "lh": (0.45, -0.7, 0.16)}
+    half = {"pz": C["pz"] - 0.1, "pyaw": C["pyaw"] + 28, "syaw": C["syaw"] + 18,
+            f: (0.4, 0.02, 0.03), side + "fp": 16.0, "spitch": C["spitch"] + 10,
+            "lh": (0.5, -0.85, 0.2)}
+    strike = {f: (0.78, -0.02, 0.03), side + "fp": 28.0, "pz": C["pz"] - 0.12,
+              "pyaw": C["pyaw"] + 58, "syaw": C["syaw"] + 40, "spitch": 22.0, "lfy": 55.0,
+              "lh": (0.48, -0.9, 0.22), "rh": (0.05, -0.3, 0.3), "rko": 0.85}
     strike.update(extra or {})
     marks = ["hit"] + ([f"vfx:{vfx}"] if vfx else [])
-    return seq(C, [(k, load, "in"), (a, strike, "snap", marks)] + recover(r, C))
+    steps = max(1, k // 3)
+    return seq(C, [(steps, wind, "in"), (steps, load, "io"), (max(1, k - 2 * steps), half, "io"),
+                   (1, strike, "io", marks)] + recover(r, C))
 
 
 # -------------------------------------------------------------------------------------------------- air

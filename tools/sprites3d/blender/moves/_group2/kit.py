@@ -212,11 +212,25 @@ def low_kick(crouch_guard, fd, note):
 
 
 def sweep(crouch_guard, fd, note):
-    return strike("crouch_heavy_kick", crouch_guard, fd,
-                  windup={"pyaw": -55, "cyaw": -62, "r": {"f": -0.42, "h": 0.04, "p": 10}},
-                  hit={"pyaw": 35, "cyaw": 0, "r": {"f": 0.78, "x": 0.02, "h": 0.03, "p": 0, "yaw": 80}, "kr": 0.9,
-                       "lean": 16, "drop": 0.7, "al": (40, 60, 40)},
-                  follow={"pyaw": 45, "cyaw": 10, "r": {"f": 0.55, "h": 0.03}}, note=note)
+    """The rear leg travels through the sweep. A one-frame snap from cocked to extended
+    slides the whole body across the cell."""
+    k, n, fps = frames_for(fd)
+    # Each step moves the rear foot a short way. A deep cock then a snap forward
+    # moves the left edge of the cell by more than 16 px.
+    hit = {"pyaw": 32, "cyaw": 0, "r": {"f": 0.62, "x": 0.02, "h": 0.03, "p": 8, "yaw": 40}, "kr": 0.7,
+           "lean": 14, "drop": 0.66, "al": (36, 70, 28), "ease": "smooth"}
+    keys = [
+        (0, {"pyaw": -12, "cyaw": -18, "r": {"f": -0.06, "h": 0.02, "p": 4}}),
+        (max(1, k - 3), {"pyaw": -22, "cyaw": -28, "r": {"f": -0.12, "h": 0.03, "p": 6}, "ease": "in"}),
+        (max(1, k - 2), {"pyaw": -6, "cyaw": -12, "r": {"f": 0.08, "h": 0.03, "p": 6}, "ease": "smooth"}),
+        (max(1, k - 1), {"pyaw": 12, "cyaw": -2, "r": {"f": 0.32, "h": 0.03, "p": 6, "yaw": 20}, "kr": 0.4,
+                        "lean": 12, "drop": 0.64, "ease": "smooth"}),
+        (k, hit),
+        (min(n - 2, k + 1), {"pyaw": 24, "cyaw": 4, "r": {"f": 0.48, "h": 0.02, "p": 6}, "lean": 10, "ease": "smooth"}),
+        (min(n - 2, k + 3), {"pyaw": 10, "cyaw": -8, "r": {"f": 0.1, "h": 0.02}, "ease": "smooth"}),
+        (n - 1, {}),
+    ]
+    return sequence("crouch_heavy_kick", crouch_guard, keys, n, fps, hit=k, note=note)
 
 
 def air_kick(air_guard, fd, note):
