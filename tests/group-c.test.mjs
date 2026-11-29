@@ -338,8 +338,11 @@ test("World Model: anti-air hits on a jumping opponent deal +10%", () => {
   const run = (def) => {
     const m = makeMatch({ p1: [def], p2: [dario] });
     place(m, -40, 40);
-    play(m, 1, [{ dir: 8, frames: 4 }]);
-    play(m, 0, [{ dir: 2, buttons: BTN.HP }, { dir: 2, frames: 14 }]);
+    // The jump leaves the ground on the up step, so it starts during the uppercut
+    // and the body is still in the anti-air's reach when the hit comes out.
+    m.step([{ dir: 2, buttons: BTN.HP }, N]);
+    hold(m, 4, { dir: 2, buttons: 0 }, N);
+    play(m, 0, [{ dir: 2, frames: 14 }], { dir: 8 });
     return events(m, "hit").find((h) => h.side === 0);
   };
   const y = run(yann);

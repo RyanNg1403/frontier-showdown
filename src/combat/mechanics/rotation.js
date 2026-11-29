@@ -4,9 +4,9 @@ import { registerMechanic } from "../mechanics.js";
 
 /**
  * 360 motions for command grabs (roster doc 2.1: "360 = full rotation, also accepts HCB,F").
- * The engine parses `"360+P"` itself (HCB,F or all four cardinals). Up starts a jump, so this
- * fighter-level mechanic ("rotation-360") also lets a 360 special start during the 4 prejump
- * frames, the genre's standard 360 leniency.
+ * The engine parses `"360+P"` itself (HCB,F or all four cardinals). Up leaves the ground on
+ * the same step, so this fighter-level mechanic ("rotation-360") also lets a 360 special start
+ * during the first airborne frames, the genre's standard 360 leniency.
  */
 
 export { fullRotation };
@@ -44,12 +44,18 @@ const BUTTON_NAMES = [[BTN.HP, "HP"], [BTN.LP, "LP"], [BTN.HK, "HK"], [BTN.LK, "
 registerMechanic("rotation-360", {
   update(f, env) {
     const b = env.input;
-    if (!b || !env.canAct || f.state !== "jump_start") return;
+    const rising = f.state === "jump" && f.stateFrame <= 3;
+    if (!b || !env.canAct || (f.state !== "jump_start" && !rising)) return;
     for (const sp of f.def.specialsByRank) {
       if (!sp.motion?.rotation) continue;
       const press = b.findPress(sp.motion.buttonMask, RULES.bufferFrames);
       if (!press || !rotationIn(chronoBefore(b, f.facing, press.age))) continue;
       const name = BUTTON_NAMES.find(([bit]) => press.entry.pressed & bit)?.[1];
+      if (rising) {
+        f.y = f.floorY;
+        f.vy = 0;
+        f.vx = 0;
+      }
       f.startMove(sp.variants?.[name] || sp, env);
       f.moveFrame = 0;
       return;

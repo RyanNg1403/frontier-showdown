@@ -16,6 +16,16 @@ const LYING = new Set(["knockdown", "getup", "ko"]);
 const SCRIPTED = new Set(["tag_in", "tag_out", "assist_in", "assist_out"]);
 const OFF_FIELD = "bench";
 
+/**
+ * Ground lights with recovery still on the books. After the active window a
+ * direction leaves that recovery on the same step (walk, jump, dash, crouch).
+ * Returns the lock that used to be played, or 0 when there is nothing to leave.
+ */
+export function groundLightLock(move) {
+  if (!move || move.kind !== "light" || move.category !== "normal" || move.air) return 0;
+  return Math.max(0, (move.recovery | 0) - 1);
+}
+
 const STATE_ANIMS = {
   idle: "idle",
   walk_fwd: "walk_fwd",
@@ -764,8 +774,8 @@ export class Fighter {
   }
 
   /**
-   * Leave the ground. A button pressed with the jump, or during the squat, is kept until this
-   * tick: the air attack starts now, not one frame later and not discarded by the 3-frame buffer.
+   * Leave the ground on this tick. A button pressed with the jump is an air attack now,
+   * not a standing normal and not a frame later.
    */
   launchJump(env) {
     const stats = this.def.stats;
@@ -782,10 +792,17 @@ export class Fighter {
     if (env.canAct) this.tryAct(env, { throws: false, window: 8, notBefore: this.jumpBufferFrame || 0 });
   }
 
-  /** Up starts the jump on this tick. A ground normal on that tick is saved for the first airborne tick. */
+  /** Up leaves the ground on this tick. Finish-phase up stays on the floor so a finisher can be entered. */
   beginJump(env, dir, { run = false } = {}) {
     const b = env.input;
-    if (b && env.match?.phase !== "finish") {
+    if (env.match?.phase === "finish") {
+      this.vx = 0;
+      this.vy = 0;
+      this.y = this.floorY;
+      this.setNeutral("idle");
+      return;
+    }
+    if (b) {
       if (this.tryAct(env, { normals: false, throws: false })) return;
       if (!run && this.throwInput(b)) {
         this.startMove(this.def.throw, env);
@@ -795,8 +812,7 @@ export class Fighter {
     this.jumpBufferFrame = b ? b.frame : 0;
     this.jumpDir = dir;
     this.runJump = run;
-    this.vx = 0;
-    this.setState("jump_start");
+    this.launchJump(env);
   }
 
   findCancel(env) {
@@ -897,13 +913,22 @@ export class Fighter {
     if (this.tryAct(env)) return;
     if (!this.mods.noDash && matchDoubleTap(b, 6, this.facing)) {
       b.consume();
-      this.setState("dash_fwd");
+      const speed = this.locomotionSpeed("run");
+      this.vx = this.facing * speed;
+      const windup = Math.max(0, PACE.dashFwd - (this.passiveDef?.dashFramesCut ?? 0));
+      if (windup <= 0 && env.team.runway > 0) {
+        this.setState("run");
+        this.spendRunway(env, RULES.runDrain * DT);
+      } else {
+        this.setState("dash_fwd");
+      }
       env.emit("dash", { fighter: this.id, side: this.side, x: this.x, dir: 1 });
       env.vfx("dust_dash", this.x, 0, { facing: this.facing, side: this.side });
       return;
     }
     if (!this.mods.noDash && matchDoubleTap(b, 4, this.facing)) {
       b.consume();
+      this.vx = -this.facing * this.locomotionSpeed("run") * 1.7;
       this.setState("dash_back");
       env.emit("dash", { fighter: this.id, side: this.side, x: this.x, dir: -1 });
       this.strikeInvulnFrames = 5;
@@ -942,12 +967,15 @@ export class Fighter {
   }
 
   st_dash_fwd(env) {
-    const total = PACE.dashFwd - (this.passiveDef?.dashFramesCut ?? 0);
+    const total = Math.max(0, PACE.dashFwd - (this.passiveDef?.dashFramesCut ?? 0));
     const run = this.locomotionSpeed("run");
-    const t = this.stateFrame / total;
-    this.vx = this.facing * run * (1.05 - 0.55 * t);
+    this.vx = this.facing * run;
+    if (total > 0) {
+      const t = this.stateFrame / total;
+      this.vx = this.facing * run * (1.05 - 0.55 * t);
+    }
     if (env.canAct && this.tryAct(env)) return;
-    if (this.stateFrame >= total) {
+    if (total <= 0 || this.stateFrame >= total) {
       const d = env.input ? env.input.dir(this.facing) : 5;
       if (isFwd(d) && !isDown(d) && env.team.runway > 0 && !this.mods.noDash) {
         this.setState("run");
@@ -997,7 +1025,7 @@ export class Fighter {
 
   st_jump_start(env) {
     if (env.canAct && this.tryAct(env, { normals: false, throws: false })) return;
-    if (this.stateFrame >= 4) this.launchJump(env);
+    this.launchJump(env);
   }
 
   st_jump(env) {
@@ -1056,6 +1084,14 @@ export class Fighter {
           return;
         }
       }
+    }
+    // A ground light does not keep the fighter planted for its recovery. A direction
+    // on that window walks, jumps or dashes on the same step. Attack buttons still
+    // follow the cancel rules above, so a jab's advantage does not change.
+    if (groundLightLock(m) > 0 && !this.airborne && this.moveFrame >= m.startup + m.active && env.canAct && env.input && env.input.dir(this.facing) !== 5) {
+      this.toNeutral(env);
+      if (this.isNeutral) this.neutral(env);
+      return;
     }
     if (this.moveFrame >= m.total) {
       if (this.airborne) {

@@ -198,12 +198,15 @@ test("Mark's modules are on the unified registry and his CPU kit is registered",
   assert.equal(mark.raw.ai.superRange, 95, "ai hints are kept in the character data");
 });
 
-test("Meta passive (engine): forward dash 2 frames shorter", () => {
-  const dashLength = (def) => {
+test("forward dash has no windup: the second tap is already a run", () => {
+  for (const def of [sam, mark]) {
     const m = makeMatch({ p1: [def], p2: [dario] });
     place(m, -600, 600);
+    const f = m.point(0);
+    const x0 = f.x;
     play(m, 0, [{ dir: 6 }, { dir: 5 }, { dir: 6 }]);
-    return until(m, () => m.point(0).state !== "dash_fwd", 40) + 1;
-  };
-  assert.equal(dashLength(sam) - dashLength(mark), 2);
+    assert.equal(f.state, "run", def.id);
+    assert.ok(f.x > x0, `${def.id} moved on the tap`);
+    assert.notEqual(f.state, "dash_fwd");
+  }
 });
