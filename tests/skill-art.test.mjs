@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 import { allSkillClips, clipSignature, skillClip, skillDrawPose, skillTravel } from "../src/combat/skill-clips.js";
 import { loadAllCharacters, discoverCharacters } from "../src/characters/index.js";
@@ -264,6 +268,40 @@ test("travel frames stay colored instead of a white flash", () => {
     }
     assert.ok(colored > 500, `${id} has only ${colored} colored pixels`);
     assert.ok(opaque > 0 && white / opaque < 0.25, `${id} is ${(white / opaque).toFixed(2)} white`);
+  }
+});
+
+/** Same rewrite the game applies in `assetUrl` after a Pages build. */
+function servedImage(path, rule) {
+  if (!rule) return path;
+  const m = path.match(/\.(png|jpe?g)$/i);
+  if (!m || !rule.from?.includes(m[1].toLowerCase())) return path;
+  if (!rule.dirs?.some((d) => path.startsWith(d))) return path;
+  if (rule.except?.some((d) => path.startsWith(d))) return path;
+  return `${path.slice(0, -m[0].length)}.${rule.to}`;
+}
+
+test("pages build serves the skill manifest and every sheet the game requests", { timeout: 120000 }, () => {
+  const out = mkdtempSync(join(tmpdir(), "fs-skills-"));
+  const run = spawnSync(process.execPath, ["tools/build.mjs", "--no-audio", "--out", out], {
+    cwd: fileURLToPath(new URL("..", import.meta.url)),
+    encoding: "utf8",
+  });
+  try {
+    assert.equal(run.status, 0, run.stderr?.slice(-500) || run.stdout?.slice(-500));
+    const root = JSON.parse(readFileSync(join(out, "manifest.json"), "utf8"));
+    const manifestPath = join(out, "assets/vfx/skills/manifest.json");
+    assert.equal(existsSync(manifestPath), true);
+    assert.ok(root.hashes["assets/vfx/skills/manifest.json"]);
+    const skills = JSON.parse(readFileSync(manifestPath, "utf8"));
+    assert.ok(skills.sheets.length >= 60);
+    for (const sheet of skills.sheets) {
+      const requested = servedImage(`assets/vfx/skills/${sheet.file}`, root.formats.images);
+      assert.equal(existsSync(join(out, requested)), true, requested);
+      assert.ok(root.hashes[requested], requested);
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
   }
 });
 

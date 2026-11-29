@@ -103,7 +103,11 @@ for (const id of readdirSync(join(root, "assets/fighters"), { withFileTypes: tru
 
 const stageFiles = walk("assets/stages").filter((f) => /\.png$/i.test(f) && !/\/_(source|pipeline)\//.test(f));
 const uiFiles = walk("assets/ui").filter((f) => /\.(png|jpe?g|webp|woff2|svg|txt)$/i.test(f));
-const vfxFiles = ["assets/vfx/vfx-atlas.json", "assets/vfx/vfx-atlas.png"].filter(exists);
+// Skill strips live beside the atlas. They have to enter the same image rule as the rest of
+// assets/vfx/: the client rewrites .png to .webp unless the file is listed in `except`, so a
+// raw copy that skips that rule leaves the URL the game fetches absent from dist/.
+const skillFiles = walk("assets/vfx/skills").filter((f) => /\.(png|json)$/i.test(f));
+const vfxFiles = ["assets/vfx/vfx-atlas.json", "assets/vfx/vfx-atlas.png", ...skillFiles].filter((f, i, all) => exists(f) && all.indexOf(f) === i);
 const audioFiles = walk("assets/audio").filter((f) => /\.(wav|mp3)$/i.test(f));
 // Voice clips are already Ogg Opus: shipped untouched, with an MP3 copy for browsers without Opus.
 const voiceClips = walk("assets/audio/voices").filter((f) => /\.ogg$/i.test(f));
@@ -134,7 +138,8 @@ function copy(rel) {
 }
 
 const uiOther = uiFiles.filter((f) => !/\.(png|jpe?g)$/i.test(f));
-for (const f of [...srcFiles, ...docFiles, ...uiOther, ...plainFiles.filter((f) => f !== "styles/ui.css"), "assets/vfx/vfx-atlas.json"].filter(exists)) copy(f);
+const vfxMeta = vfxFiles.filter((f) => f.endsWith(".json"));
+for (const f of [...srcFiles, ...docFiles, ...uiOther, ...plainFiles.filter((f) => f !== "styles/ui.css"), ...vfxMeta].filter(exists)) copy(f);
 for (const f of fighterFiles.filter((f) => f.endsWith(".json"))) copy(f);
 
 // ---------------------------------------------------------------------------------- images
