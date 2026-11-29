@@ -1,8 +1,9 @@
 # sprites3d: 3D-to-pixel fighter sprites
 
 This pipeline produces every fighter's atlas, the way Dead Cells made its sprites. A parametric, rigged 3D body is
-posed in code and rendered with toon shading, then reduced to pixel art. A 2D likeness head is composited at the
-head bone. Poses come from code, so feet plant exactly, and every frame keeps the same silhouette and scale.
+posed in code and rendered with toon shading, then reduced to pixel art. A 2D likeness is inked into the
+head of that drawing, keeping the face's own colours and the body's silhouette. Poses come from code, so feet
+plant exactly, and every frame keeps the same silhouette and scale.
 
 ```
 fighters/<id>.json ─► blender/build.py ─► shared states (blender/shared.py) + move modules (blender/moves/**)
@@ -128,9 +129,13 @@ files override them. Without any head image, the generic 3D head stays.
 
 **Placement.** Each view is scaled to 1/`heads_tall` of the fighter's height. It is aligned to the 3D crown and
 face on the idle pose, then rotated about that pivot with the head bone, so it stays attached when the fighter
-tilts, falls, lies down or flips. The 3D skin takes its tone from lit skin pixels on the three-quarter head's lower
-face and neck. In a narrow band above the neck cut, the 3D neck and collar draw over the 2D head, so the joint shows
-no seam. Fei-Fei's neck cut deliberately sits at the bottom of her hair, so the hair falls over her shoulders.
+tilts, falls, lies down or flips. The likeness is painted into the body's head (and a cap or tall hair that
+touches the crown). It keeps its own colours: eyes, mouth, brows, skin shading and hair are not posterized
+or recolored onto the body skin and hair, and the shared palette snap does not move those pixels. Walk, run
+and the light attacks share the three-quarter face. The body's silhouette stays, including the neck, so the
+head is not a separate picture with a cut. In a narrow band above the neck cut, the 3D neck and collar stay
+the body's. Fei-Fei's neck cut deliberately sits at the bottom of her hair, so the hair falls over her shoulders.
+The 3D skin still takes its tone from the three-quarter head's neck, so the jaw and the neck are one hue.
 
 **Hair grade.** `head.grade` in a fighter config recolours the hair on every view (`post/headgrade.py`). The hair
 is segmented from the crown, remapped to `hair` with its strand contrast compressed and highlights capped, so light

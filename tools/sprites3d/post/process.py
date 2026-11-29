@@ -7,10 +7,13 @@
 Per frame:
   1. Mode downscale (supersample -> 1x): every output pixel takes the most common part id and, inside that
      part, the most common toon colour of its block. No blending, so the palette stays the material bands.
-  2. The likeness is inked into the head of that same drawing. Skin and hair take the body's
-     colours, so the face is not a second picture and it does not change between walk, run, and a jab.
-     A cap or tall hair that belongs to the person stays attached to the crown.
-  3. One 1 px outline around the whole silhouette, then one shared palette. No seam is drawn between limbs.
+  2. The likeness is inked into the head of that same drawing. The face keeps its own colours
+     (eyes, mouth, brows, skin shading, hair). It is not posterized or recolored onto the body
+     palette, and it does not change between walk, run, and a jab. A cap or tall hair that belongs
+     to the person stays attached to the crown. The silhouette stays the body's, so there is no
+     pasted head and no neck cut.
+  3. One 1 px outline around the whole silhouette. Body pixels share one palette; inked face pixels
+     are left alone. No seam is drawn between limbs.
 Then the atlas: every animation in `build.json` (shared states and move-module animations), plus derived
 entries (walk_back = walk_fwd reversed at 80% speed). Frames are trimmed to their pixels, de-duplicated and
 shelf-packed into the smallest sheet (each rect carries its own feet `anchor`), with `strideSpeed` measured
@@ -85,6 +88,21 @@ def quantize_rgba(img, colors):
     alpha = arr[..., 3] > 127
     q = img.convert("RGB").quantize(colors=colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
     return np.dstack([np.asarray(q.convert("RGB")), np.where(alpha, 255, 0).astype(np.uint8)])
+
+
+def quantize_opaque(img, colors):
+    """Median-cut the opaque pixels only. Filling the clear margin stops black from taking the palette."""
+    arr = np.asarray(img)
+    alpha = arr[..., 3] > 127
+    if not alpha.any():
+        return arr
+    rgb = arr[..., :3].copy()
+    rgb[~alpha] = np.median(arr[alpha][:, :3], axis=0).astype(np.uint8)
+    q = Image.fromarray(rgb).quantize(colors=max(2, colors), method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    out = np.zeros_like(arr)
+    out[..., :3] = np.asarray(q.convert("RGB"))
+    out[..., 3] = np.where(alpha, 255, 0).astype(np.uint8)
+    return out
 
 
 def quantize_regions(img, region, n_region, n_total, region_palette=None):
@@ -169,18 +187,22 @@ class HeadView:
             canvas.paste(self.src, off)
             zone.paste(self.zone, off)
             hair.paste(self.hair, off)
+            # Nearest rotation keeps the painting's edges. The downscale is an area average, then a
+            # hard snap, so the face stays a drawing instead of a blur. Quantizing the transparent
+            # margin would spend the palette on black and eat the eyes.
             if t:
-                canvas = canvas.rotate(-t, resample=Image.BICUBIC, center=(r, r))
+                canvas = canvas.rotate(-t, resample=Image.NEAREST, center=(r, r))
                 zone = zone.rotate(-t, resample=Image.NEAREST, center=(r, r))
                 hair = hair.rotate(-t, resample=Image.NEAREST, center=(r, r))
             size = max(1, round(2 * r * self.scale))
-            mid = canvas.resize((size * 4, size * 4), Image.LANCZOS)
-            small = mid.resize((size, size), Image.BOX)
-            if self.hair_colors:
-                hm = np.asarray(hair.resize((size, size), Image.BOX)) > 127
-                rgba = quantize_regions(small, hm, self.hair_colors, self.colors, self.hair_palette)
+            small = canvas.resize((size, size), Image.BOX)
+            face_colors = max(int(self.colors), 36)
+            hm = np.asarray(hair.resize((size, size), Image.NEAREST)) > 127
+            if self.hair_colors and hm.any():
+                rgba = quantize_regions(small, hm, self.hair_colors, face_colors, self.hair_palette)
             else:
-                rgba = quantize_rgba(small, self.colors)
+                rgba = quantize_opaque(small, face_colors)
+            rgba[..., 3] = np.where(rgba[..., 3] > 127, 255, 0).astype(np.uint8)
             z = np.asarray(zone.resize((size, size), Image.NEAREST)) > 0
             self.cache[t] = (rgba, z, (size / 2.0, size / 2.0))
         return self.cache[t]
@@ -289,13 +311,24 @@ def outer_outline(img):
     return out
 
 
-def snap_palette(frames, max_colors, reserved=None):
-    """One shared palette of at most `max_colors` colours (median cut over all opaque pixels, no dither).
-    `reserved` colours (e.g. a graded hair ramp) are always kept as they are."""
+def snap_palette(frames, max_colors, reserved=None, preserve=None):
+    """One shared palette of at most `max_colors` colours (median cut over opaque body pixels, no dither).
+
+    `reserved` colours (e.g. a graded hair ramp) are always kept as they are. `preserve` is a list of
+    bool masks, one per frame: those pixels keep the likeness colours. Snapping the face onto the
+    body palette is what turns a person into a flat skin blob."""
     reserved = np.zeros((0, 3), np.int32) if reserved is None else np.asarray(reserved, np.int32)
     max_colors -= len(reserved)
-    stack = np.concatenate([f.reshape(-1, 4) for f in frames])
-    opaque = stack[stack[:, 3] > 0][:, :3]
+    if preserve is None:
+        preserve = [None] * len(frames)
+    parts = []
+    for f, mask in zip(frames, preserve):
+        m = f[..., 3] > 0
+        if mask is not None:
+            m = m & ~mask
+        if m.any():
+            parts.append(f[m][:, :3])
+    opaque = np.concatenate(parts) if parts else np.zeros((1, 3), np.uint8)
     side = int(math.ceil(math.sqrt(len(opaque))))
     mosaic = np.zeros((side * side, 3), np.uint8)
     mosaic[:len(opaque)] = opaque
@@ -305,12 +338,15 @@ def snap_palette(frames, max_colors, reserved=None):
     palette = np.array(q.getpalette()[:max_colors * 3], np.int32).reshape(-1, 3)[np.unique(np.asarray(q))]
     palette = np.concatenate([palette, reserved]) if len(reserved) else palette
     out = []
-    for f in frames:
+    for f, mask in zip(frames, preserve):
         g = f.copy()
         m = g[..., 3] > 0
-        px = g[m][:, :3].astype(np.int32)
-        d = ((px[:, None, :] - palette[None, :, :]) ** 2).sum(-1)
-        g[m, :3] = palette[d.argmin(1)].astype(np.uint8)
+        if mask is not None:
+            m = m & ~mask
+        if m.any() and len(palette):
+            px = g[m][:, :3].astype(np.int32)
+            d = ((px[:, None, :] - palette[None, :, :]) ** 2).sum(-1)
+            g[m, :3] = palette[d.argmin(1)].astype(np.uint8)
         out.append(g)
     return out, palette
 
@@ -365,111 +401,80 @@ def calibrate_heads(heads, raw, meta, cfg):
     return True
 
 
-def _hex(value, fallback):
-    if not isinstance(value, str):
-        return fallback
-    s = value.strip().lstrip("#")
-    if len(s) != 6:
-        return fallback
-    try:
-        return tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))
-    except ValueError:
-        return fallback
+def _skin_tone(img, ids):
+    neck = ids == 3
+    if neck.any():
+        return np.median(img[neck][:, :3], axis=0).astype(np.float32)
+    return None
 
 
-def _median_color(img, mask, fallback):
-    if not mask.any():
-        return np.array(fallback, np.uint8)
-    return np.median(img[mask][:, :3], axis=0).astype(np.uint8)
+def ink_likeness(img, ids, view, fr, rest):
+    """Replace the 3D scalp with the likeness, still one drawing.
 
-
-def _poster(rgba, n=5):
-    """Flatten a likeness to a handful of flat colours, the same language as the toon body."""
-    alpha = rgba[..., 3] > 127
-    if not alpha.any():
-        return rgba
-    rgb = rgba[..., :3]
-    flat = rgb.copy()
-    q = Image.fromarray(rgb).quantize(colors=n, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
-    pal = np.array(q.getpalette()[: n * 3], np.uint8).reshape(-1, 3)
-    idx = np.asarray(q)
-    flat[alpha] = pal[idx[alpha] % len(pal)]
-    out = np.zeros_like(rgba)
-    out[..., :3] = flat
-    out[..., 3] = np.where(alpha, 255, 0)
-    return out
-
-
-def ink_likeness(img, ids, view, fr, rest, hair_rgb):
-    """Colour the body's own head from the likeness. The silhouette stays the body, plus a cap or
-    tall hair that touches the crown, and one outline is drawn afterwards. Nothing is pasted on."""
+    The likeness keeps its own colours and its own outline (hair, beard, cap, glasses). The body's
+    head is removed so a bald scalp cannot show through. Along the neck the skin fades into the
+    body's neck colour, and one outline is drawn afterwards, so there is no cut and no second edge.
+    Painted pixels are returned so the palette snap does not posterize the face onto the body."""
     rgba, zone, pivot = view.get(head_tilt(fr["head"], rest))
-    rgba = _poster(rgba, 5)
     img = img.copy()
     ids = ids.copy()
+    painted = np.zeros(ids.shape, bool)
     ox = int(round(fr["head"]["base"][0] - pivot[0]))
     oy = int(round(fr["head"]["base"][1] - pivot[1]))
     h, w = rgba.shape[:2]
     y0, x0 = max(0, oy), max(0, ox)
     y1, x1 = min(CELL, oy + h), min(CELL, ox + w)
     if y1 <= y0 or x1 <= x0:
-        return img, ids
+        return img, ids, painted
     layer = np.zeros((CELL, CELL, 4), np.uint8)
     zl = np.zeros((CELL, CELL), bool)
     layer[y0:y1, x0:x1] = rgba[y0 - oy:y1 - oy, x0 - ox:x1 - ox]
     zl[y0:y1, x0:x1] = zone[y0 - oy:y1 - oy, x0 - ox:x1 - ox]
     face = layer[..., 3] > 0
     if not face.any():
-        return img, ids
-    skin = _median_color(img, ids == 3, _median_color(img, ids == 1, (210, 170, 140)))
-    hair = np.array(hair_rgb, np.uint8)
-    # The biggest flat colour on the lower face is skin; the biggest on the crown is hair.
-    # Both are replaced with the body's own colours so the neck and the face are one surface.
-    ys, xs = np.nonzero(face)
-    mid = int(np.median(ys))
-    def dominant(sel):
-        cols = layer[sel][:, :3]
-        if len(cols) == 0:
-            return None
-        packed = (cols[:, 0].astype(np.int32) << 16) | (cols[:, 1].astype(np.int32) << 8) | cols[:, 2]
-        vals, cnt = np.unique(packed, return_counts=True)
-        return int(vals[cnt.argmax()])
-    skin_key = dominant(face & (np.arange(CELL)[:, None] >= mid))
-    hair_key = dominant(face & (np.arange(CELL)[:, None] < mid))
-    recol = layer[..., :3].copy()
-    packed = (recol[:, :, 0].astype(np.int32) << 16) | (recol[:, :, 1].astype(np.int32) << 8) | recol[:, :, 2]
-    if skin_key is not None:
-        recol[packed == skin_key] = skin
-    if hair_key is not None and hair_key != skin_key:
-        recol[packed == hair_key] = hair
-    layer[..., :3] = recol
-    head = np.isin(ids, (1, 2))
-    # Cap and long hair sit above the crown and have to stay attached, still inside this drawing.
-    crown = int(np.nonzero(head)[0].min()) if head.any() else y0
-    span = np.nonzero(head.any(axis=0))[0]
-    above = face & (np.arange(CELL)[:, None] < crown + 2)
-    if len(span):
-        above &= (np.arange(CELL)[None, :] >= span.min() - 4) & (np.arange(CELL)[None, :] <= span.max() + 4)
-    body_keeps = zl & np.isin(ids, NECK_PARTS + TORSO_PARTS + (5, 6, 7, 8, 15, 16))
-    paint = (face & head & ~body_keeps) | (above & ~np.isin(ids, (5, 6, 7, 8, 15, 16)))
+        return img, ids, painted
+    skin = _skin_tone(img, ids)
+    # Drop the generated scalp. Hair and the beard come from the likeness, not from that mesh.
+    scalp = np.isin(ids, HEAD_PARTS)
+    img[scalp] = 0
+    ids = np.where(scalp, 0, ids)
+    if skin is not None and zl.any():
+        rows = np.nonzero(zl.any(axis=1))[0]
+        span = max(1, int(rows.max() - rows.min()))
+        t = np.clip((np.arange(CELL) - int(rows.min())) / span, 0, 1).astype(np.float32)
+        band = zl & face
+        # Dark pixels are hair, beard, glasses and pupils. Leave them. Only skin takes the neck.
+        dark = layer[..., :3].max(axis=-1) < 90
+        mix = band & ~dark
+        if mix.any():
+            src = layer[..., :3].astype(np.float32)
+            tw = np.broadcast_to(t[:, None], layer.shape[:2])
+            src[mix] = src[mix] * (1.0 - tw[mix][:, None]) + skin * tw[mix][:, None]
+            layer[..., :3] = src.astype(np.uint8)
+    front = np.isin(ids, FRONT_PARTS)
+    paint = face & ~front
     img[paint] = layer[paint]
+    img[paint, 3] = 255
     ids = np.where(paint & (ids == 0), 1, ids)
-    return img, ids
+    return img, ids, paint
 
 
-def finish(raw, meta, heads, view_name, hair_rgb):
-    """One outline around the whole person. The face is inked into the head; limbs are not cut apart."""
+def finish(raw, meta, heads, view_name):
+    """One outline around the whole person. The face is inked into the head; limbs are not cut apart.
+
+    Returns frames and a mask of inked pixels for each frame. Walk, run, and the light attacks share
+    the three-quarter face, so a profile swap cannot turn them into a different person."""
     view = heads.get(headmeta.resolve_view(heads, view_name)) if heads else None
-    # Walk, run, and the light attacks share the three-quarter face. A profile swap would be a
-    # different person between actions.
     if view_name == "profile" and heads.get("threequarter") is not None:
         view = heads["threequarter"]
-    out = []
+    out, masks = [], []
     for i, (img, ids) in enumerate(raw):
+        mask = np.zeros(img.shape[:2], bool)
         if view is not None:
-            img, ids = ink_likeness(img, ids, view, meta["frames"][i], meta.get("head_rest"), hair_rgb)
+            img, ids, mask = ink_likeness(img, ids, view, meta["frames"][i], meta.get("head_rest"))
         out.append(outer_outline(img))
-    return out
+        masks.append(mask)
+    return out, masks
 
 
 # ------------------------------------------------------------------------------------------- outputs
@@ -634,8 +639,6 @@ def main():
     build = json.load(open(os.path.join(args.build, "build.json")))
     ss = build["supersample"]
     heads = load_heads(cfg)
-    hair_cfg = cfg.get("hair") if isinstance(cfg.get("hair"), dict) else {}
-    hair_rgb = _hex(hair_cfg.get("color"), (48, 36, 28))
     if not heads:
         print(f"[sprites3d] no likeness head for {cfg['id']}: the toon head stays")
     os.makedirs(args.out, exist_ok=True)
@@ -649,11 +652,11 @@ def main():
         if not calibrate_heads(heads, *rendered[ref], cfg):
             heads = {}
 
-    entries, report = [], {"heads": {v: {k: h.metrics[k] for k in ("crown", "chin", "neck_cut")}
-                                     for v, h in heads.items()}, "skin": build.get("skin")}
+    entries, masks, report = [], [], {"heads": {v: {k: h.metrics[k] for k in ("crown", "chin", "neck_cut")}
+                                                for v, h in heads.items()}, "skin": build.get("skin")}
     for r in records:
         raw, meta = rendered[r["name"]]
-        frames = finish(raw, meta, heads, head_for(r["name"], r.get("head"), cfg), hair_rgb)
+        frames, face = finish(raw, meta, heads, head_for(r["name"], r.get("head"), cfg))
         contacts = [f["contact"] for f in meta["frames"]]
         speed, samples = measure_stride(meta) if r.get("locomotion") else (None, [])
         events = list(r.get("events") or [])
@@ -661,6 +664,7 @@ def main():
             events += footsteps(contacts)
         entries.append({"name": r["name"], "frames": frames, "fps": r["fps"], "loop": r["loop"], "events": events,
                         "strideSpeed": speed, "source": r.get("source", "shared")})
+        masks.append(face)
         if speed is not None:
             arr = np.array(samples)
             report[r["name"]] = {"strideSpeed": round(speed, 1), "fps": r["fps"], "frames": len(frames),
@@ -668,14 +672,18 @@ def main():
                                  "slip_px_max": round(float(np.abs(arr - np.median(arr)).max()), 3)}
         for d in r.get("derived") or []:
             # The reverse is the same drawing, so the face cannot swap.
-            seq = frames[::-1] if d.get("reverse") else frames
-            dc = contacts[::-1] if d.get("reverse") else contacts
+            rev = bool(d.get("reverse"))
+            seq = frames[::-1] if rev else frames
+            seq_face = face[::-1] if rev else face
+            dc = contacts[::-1] if rev else contacts
             scale = d.get("speed", 1.0)
             entries.append({"name": d["name"], "frames": seq, "fps": round(r["fps"] * scale, 2), "loop": r["loop"],
                             "events": footsteps(dc) if r.get("locomotion") else [],
                             "strideSpeed": speed * scale if speed else None, "source": r.get("source", "shared")})
+            masks.append(seq_face)
 
-    snapped, palette = snap_palette([f for e in entries for f in e["frames"]], cfg.get("palette_colors", 64))
+    snapped, palette = snap_palette([f for e in entries for f in e["frames"]], cfg.get("palette_colors", 64),
+                                    preserve=[m for row in masks for m in row])
     k = 0
     for e in entries:
         n = len(e["frames"])
