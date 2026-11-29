@@ -1,7 +1,7 @@
 {
   "id": "noam",
   "name": "Noam Shazeer",
-  "height_px": 200,
+  "height_px": 199,
   "speeds": {
     "walk": 200,
     "run": 460

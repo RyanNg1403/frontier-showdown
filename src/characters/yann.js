@@ -48,7 +48,7 @@ export default defineCharacter({
     glasses: "#0d0d0d",
     glassesStyle: "thick",
   },
-  stats: { health: 1000, walkSpeed: 185, runSpeed: 430, jump: 190, weight: 1.05 },
+  stats: { health: 1000, walkSpeed: 185, runSpeed: 430, jump: 190, weight: 1.05, height: 198},
   normals: {
     lp: {
       name: "EWI Poke", startup: 7, active: 2, recovery: 12, damage: 24, hitstun: 16, blockstun: 13,

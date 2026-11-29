@@ -1,7 +1,7 @@
 {
   "id": "demis",
   "name": "Demis Hassabis",
-  "height_px": 192,
+  "height_px": 198,
   "speeds": {
     "walk": 195,
     "run": 450

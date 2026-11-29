@@ -48,7 +48,7 @@ export default defineCharacter({
     glassesStyle: "round",
     beard: "#2a1f18",
   },
-  stats: { health: 1020, walkSpeed: 190, runSpeed: 440, jump: 195, weight: 1.0 },
+  stats: { health: 1020, walkSpeed: 190, runSpeed: 440, jump: 195, weight: 1.0, height: 198},
   normals: {
     lp: {
       name: "Precise Jab", startup: 7, active: 2, recovery: 12, damage: 24, hitstun: 16, blockstun: 13,

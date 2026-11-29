@@ -38,7 +38,7 @@ export default defineCharacter({
     glasses: "#1f4fd1",
     shoes: "#0f0f10",
   },
-  stats: { health: 980, walkSpeed: 195, runSpeed: 450, jump: 205, weight: 0.95, height: 192 },
+  stats: { health: 980, walkSpeed: 195, runSpeed: 450, jump: 205, weight: 0.95, height: 198 },
   normals: {
     lp: {
       name: "Finger Jab", startup: 6, active: 2, recovery: 11, damage: 22, hitstun: 16, blockstun: 13,

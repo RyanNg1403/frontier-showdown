@@ -30,7 +30,7 @@ export default defineCharacter({
     shoes: "#6b3f22",
     glasses: "#111111",
   },
-  stats: { health: 1050, walkSpeed: 180, runSpeed: 430, jump: 195, weight: 1.05 },
+  stats: { health: 1050, walkSpeed: 180, runSpeed: 430, jump: 195, weight: 1.05, height: 199},
   normals: {
     lp: {
       name: "Palm Check", startup: 7, active: 2, recovery: 12, damage: 24, hitstun: 16, blockstun: 13,

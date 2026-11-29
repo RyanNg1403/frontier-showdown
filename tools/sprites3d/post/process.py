@@ -7,10 +7,10 @@
 Per frame:
   1. Mode downscale (supersample -> 1x): every output pixel takes the most common part id and, inside that
      part, the most common toon colour of its block. No blending, so the palette stays the material bands.
-  2. Likeness head: the 3D head and hair are erased and a 2D head view (`heads/<id>[-<view>].png`, picked per
-     animation) is pasted at the head bone, rotated about a pivot calibrated once per fighter on the idle pose.
-     Near the neck cut the 3D neck and collar win, so the joint shows no seam.
-  3. Inner lines where a nearer limb overlaps a farther part, a 1 px outer outline, one shared palette.
+  2. The likeness is inked into the head of that same drawing. Skin and hair take the body's
+     colours, so the face is not a second picture and it does not change between walk, run, and a jab.
+     A cap or tall hair that belongs to the person stays attached to the crown.
+  3. One 1 px outline around the whole silhouette, then one shared palette. No seam is drawn between limbs.
 Then the atlas: every animation in `build.json` (shared states and move-module animations), plus derived
 entries (walk_back = walk_fwd reversed at 80% speed). Frames are trimmed to their pixels, de-duplicated and
 shelf-packed into the smallest sheet (each rect carries its own feet `anchor`), with `strideSpeed` measured
@@ -365,13 +365,110 @@ def calibrate_heads(heads, raw, meta, cfg):
     return True
 
 
-def finish(raw, meta, heads, view_name):
+def _hex(value, fallback):
+    if not isinstance(value, str):
+        return fallback
+    s = value.strip().lstrip("#")
+    if len(s) != 6:
+        return fallback
+    try:
+        return tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))
+    except ValueError:
+        return fallback
+
+
+def _median_color(img, mask, fallback):
+    if not mask.any():
+        return np.array(fallback, np.uint8)
+    return np.median(img[mask][:, :3], axis=0).astype(np.uint8)
+
+
+def _poster(rgba, n=5):
+    """Flatten a likeness to a handful of flat colours, the same language as the toon body."""
+    alpha = rgba[..., 3] > 127
+    if not alpha.any():
+        return rgba
+    rgb = rgba[..., :3]
+    flat = rgb.copy()
+    q = Image.fromarray(rgb).quantize(colors=n, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    pal = np.array(q.getpalette()[: n * 3], np.uint8).reshape(-1, 3)
+    idx = np.asarray(q)
+    flat[alpha] = pal[idx[alpha] % len(pal)]
+    out = np.zeros_like(rgba)
+    out[..., :3] = flat
+    out[..., 3] = np.where(alpha, 255, 0)
+    return out
+
+
+def ink_likeness(img, ids, view, fr, rest, hair_rgb):
+    """Colour the body's own head from the likeness. The silhouette stays the body, plus a cap or
+    tall hair that touches the crown, and one outline is drawn afterwards. Nothing is pasted on."""
+    rgba, zone, pivot = view.get(head_tilt(fr["head"], rest))
+    rgba = _poster(rgba, 5)
+    img = img.copy()
+    ids = ids.copy()
+    ox = int(round(fr["head"]["base"][0] - pivot[0]))
+    oy = int(round(fr["head"]["base"][1] - pivot[1]))
+    h, w = rgba.shape[:2]
+    y0, x0 = max(0, oy), max(0, ox)
+    y1, x1 = min(CELL, oy + h), min(CELL, ox + w)
+    if y1 <= y0 or x1 <= x0:
+        return img, ids
+    layer = np.zeros((CELL, CELL, 4), np.uint8)
+    zl = np.zeros((CELL, CELL), bool)
+    layer[y0:y1, x0:x1] = rgba[y0 - oy:y1 - oy, x0 - ox:x1 - ox]
+    zl[y0:y1, x0:x1] = zone[y0 - oy:y1 - oy, x0 - ox:x1 - ox]
+    face = layer[..., 3] > 0
+    if not face.any():
+        return img, ids
+    skin = _median_color(img, ids == 3, _median_color(img, ids == 1, (210, 170, 140)))
+    hair = np.array(hair_rgb, np.uint8)
+    # The biggest flat colour on the lower face is skin; the biggest on the crown is hair.
+    # Both are replaced with the body's own colours so the neck and the face are one surface.
+    ys, xs = np.nonzero(face)
+    mid = int(np.median(ys))
+    def dominant(sel):
+        cols = layer[sel][:, :3]
+        if len(cols) == 0:
+            return None
+        packed = (cols[:, 0].astype(np.int32) << 16) | (cols[:, 1].astype(np.int32) << 8) | cols[:, 2]
+        vals, cnt = np.unique(packed, return_counts=True)
+        return int(vals[cnt.argmax()])
+    skin_key = dominant(face & (np.arange(CELL)[:, None] >= mid))
+    hair_key = dominant(face & (np.arange(CELL)[:, None] < mid))
+    recol = layer[..., :3].copy()
+    packed = (recol[:, :, 0].astype(np.int32) << 16) | (recol[:, :, 1].astype(np.int32) << 8) | recol[:, :, 2]
+    if skin_key is not None:
+        recol[packed == skin_key] = skin
+    if hair_key is not None and hair_key != skin_key:
+        recol[packed == hair_key] = hair
+    layer[..., :3] = recol
+    head = np.isin(ids, (1, 2))
+    # Cap and long hair sit above the crown and have to stay attached, still inside this drawing.
+    crown = int(np.nonzero(head)[0].min()) if head.any() else y0
+    span = np.nonzero(head.any(axis=0))[0]
+    above = face & (np.arange(CELL)[:, None] < crown + 2)
+    if len(span):
+        above &= (np.arange(CELL)[None, :] >= span.min() - 4) & (np.arange(CELL)[None, :] <= span.max() + 4)
+    body_keeps = zl & np.isin(ids, NECK_PARTS + TORSO_PARTS + (5, 6, 7, 8, 15, 16))
+    paint = (face & head & ~body_keeps) | (above & ~np.isin(ids, (5, 6, 7, 8, 15, 16)))
+    img[paint] = layer[paint]
+    ids = np.where(paint & (ids == 0), 1, ids)
+    return img, ids
+
+
+def finish(raw, meta, heads, view_name, hair_rgb):
+    """One outline around the whole person. The face is inked into the head; limbs are not cut apart."""
     view = heads.get(headmeta.resolve_view(heads, view_name)) if heads else None
+    # Walk, run, and the light attacks share the three-quarter face. A profile swap would be a
+    # different person between actions.
+    if view_name == "profile" and heads.get("threequarter") is not None:
+        view = heads["threequarter"]
     out = []
     for i, (img, ids) in enumerate(raw):
         if view is not None:
-            img, ids = composite_head(img, ids, view, meta["frames"][i], meta.get("head_rest"))
-        out.append(outer_outline(inner_lines(img, ids)))
+            img, ids = ink_likeness(img, ids, view, meta["frames"][i], meta.get("head_rest"), hair_rgb)
+        out.append(outer_outline(img))
     return out
 
 
@@ -516,7 +613,7 @@ def build_atlas(fighter_id, entries, out_dir, max_side=4096, gap=1):
     data = {"id": fighter_id, "cell": {"w": CELL, "h": CELL}, "anchor": {"x": ANCHOR[0], "y": ANCHOR[1]},
             "image": "atlas.png", "images": {"png": "atlas.png", "webp": "atlas.webp"},
             "size": {"w": W, "h": H, "decodedBytes": W * H * 4},
-            "source": "tools/sprites3d (MPFB/MakeHuman body, Blender toon render, 2D likeness head)",
+            "source": "tools/sprites3d (one toon drawing: body, clothes, and the likeness inked into the head)",
             "animations": anims}
     with open(os.path.join(out_dir, "atlas.json"), "w") as fh:
         json.dump(data, fh, separators=(",", ":"))
@@ -537,8 +634,10 @@ def main():
     build = json.load(open(os.path.join(args.build, "build.json")))
     ss = build["supersample"]
     heads = load_heads(cfg)
+    hair_cfg = cfg.get("hair") if isinstance(cfg.get("hair"), dict) else {}
+    hair_rgb = _hex(hair_cfg.get("color"), (48, 36, 28))
     if not heads:
-        print(f"[sprites3d] no likeness head for {cfg['id']}: keeping the 3D head (see README, 'Likeness heads')")
+        print(f"[sprites3d] no likeness head for {cfg['id']}: the toon head stays")
     os.makedirs(args.out, exist_ok=True)
     preview = args.preview_dir or os.path.join(args.out, "preview")
     os.makedirs(preview, exist_ok=True)
@@ -554,7 +653,7 @@ def main():
                                      for v, h in heads.items()}, "skin": build.get("skin")}
     for r in records:
         raw, meta = rendered[r["name"]]
-        frames = finish(raw, meta, heads, head_for(r["name"], r.get("head"), cfg))
+        frames = finish(raw, meta, heads, head_for(r["name"], r.get("head"), cfg), hair_rgb)
         contacts = [f["contact"] for f in meta["frames"]]
         speed, samples = measure_stride(meta) if r.get("locomotion") else (None, [])
         events = list(r.get("events") or [])
@@ -568,18 +667,15 @@ def main():
                                  "cycle_px": round(len(frames) * speed / r["fps"], 1),
                                  "slip_px_max": round(float(np.abs(arr - np.median(arr)).max()), 3)}
         for d in r.get("derived") or []:
-            view = head_for(d["name"], d.get("head"), cfg)
-            base = frames if view == head_for(r["name"], r.get("head"), cfg) else finish(raw, meta, heads, view)
-            seq = base[::-1] if d.get("reverse") else base
+            # The reverse is the same drawing, so the face cannot swap.
+            seq = frames[::-1] if d.get("reverse") else frames
             dc = contacts[::-1] if d.get("reverse") else contacts
             scale = d.get("speed", 1.0)
             entries.append({"name": d["name"], "frames": seq, "fps": round(r["fps"] * scale, 2), "loop": r["loop"],
                             "events": footsteps(dc) if r.get("locomotion") else [],
                             "strideSpeed": speed * scale if speed else None, "source": r.get("source", "shared")})
 
-    reserved = [v.hair_palette for v in heads.values() if getattr(v, "hair_palette", None) is not None]
-    reserved = np.unique(np.concatenate(reserved), axis=0) if reserved else None
-    snapped, palette = snap_palette([f for e in entries for f in e["frames"]], cfg.get("palette_colors", 64), reserved)
+    snapped, palette = snap_palette([f for e in entries for f in e["frames"]], cfg.get("palette_colors", 64))
     k = 0
     for e in entries:
         n = len(e["frames"])

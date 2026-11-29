@@ -31,7 +31,7 @@ export default defineCharacter({
     hairStyle: "receding",
     shoes: "#1b1b1d",
   },
-  stats: { health: 950, walkSpeed: 185, runSpeed: 440, jump: 220, weight: 0.9, height: 200 },
+  stats: { health: 950, walkSpeed: 185, runSpeed: 440, jump: 220, weight: 0.9, height: 198 },
   normals: {
     lp: {
       name: "Piano Flick", startup: 6, active: 2, recovery: 11, damage: 22, hitstun: 16, blockstun: 13,

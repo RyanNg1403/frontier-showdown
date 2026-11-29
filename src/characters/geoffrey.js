@@ -54,7 +54,7 @@ export default defineCharacter({
     hairStyle: "receding",
     shoes: "#5b3b24",
   },
-  stats: { health: 1000, walkSpeed: 170, runSpeed: 400, jump: 180, weight: 1.0, height: 212 },
+  stats: { health: 1000, walkSpeed: 170, runSpeed: 400, jump: 180, weight: 1.0, height: 199 },
   normals: {
     lp: {
       name: "Finger-Point Jab", startup: 7, active: 2, recovery: 12, damage: 24, hitstun: 16, blockstun: 13,

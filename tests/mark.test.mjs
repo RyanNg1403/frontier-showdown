@@ -24,7 +24,7 @@ test("Mark follows the roster doc kit", () => {
   assert.equal(mark.super.id, "metaverse_submission");
   assert.deepEqual([mark.finisher.id, mark.finisher.input, mark.finisher.rangeName], ["fourth_of_july", "D,D,B+LP", "close"]);
   assert.deepEqual({ ...mark.assists }, { a: "move_fast", b: "hydrofoil_rush" });
-  assert.deepEqual([mark.stats.health, mark.stats.walkSpeed, mark.stats.runSpeed, mark.stats.jump, mark.stats.weight, mark.stats.height], [1080, 200, 460, 200, 1.1, 192]);
+  assert.deepEqual([mark.stats.health, mark.stats.walkSpeed, mark.stats.runSpeed, mark.stats.jump, mark.stats.weight, mark.stats.height], [1080, 200, 460, 200, 1.1, 199]);
   assert.equal(mark.palette.accent, "#1877f2");
   assert.equal(mark.palette.hair, "#9a7550");
   assert.equal(mark.passive, "Move Fast (with Stable Infra)");
