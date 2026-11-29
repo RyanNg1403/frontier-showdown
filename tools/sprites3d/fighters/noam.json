@@ -90,7 +90,7 @@
       }
     },
     "source": "tools/sprites3d/heads (PR #12): photo-referenced heads, rows from heads.json",
-    "top_bias": -1
+    "top_bias": 0
   },
   "likeness": "Plain black crewneck tee, dark jeans, dark sneakers; average-to-slim. The light-grey cap and stubble come from the 2D head."
 }
