@@ -26,6 +26,7 @@ import argparse
 import json
 import math
 import os
+from collections import deque
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -586,6 +587,10 @@ def _face_hints(cfg):
     face = dict(_FACES.get(cfg.get("id"), {"hair": "short", "iris": (70, 44, 28)}))
     face.setdefault("iris", (70, 44, 28))
     face["id"] = cfg.get("id")
+    image = ((cfg.get("head") or {}).get("views") or {}).get("threequarter", {}).get("image")
+    if image:
+        # "heads/sam_tq.png" is relative to tools/sprites3d. HERE is tools/sprites3d/post.
+        face["portrait"] = os.path.normpath(os.path.join(HERE, "..", image))
     return face
 
 
@@ -617,12 +622,274 @@ def _hair_here(style, rel_y, rel_x):
     return edge and rel_y < 0.42
 
 
+def _trace_labels(src):
+    """Classify a HUD portrait. The colours are thrown away; only the shapes are kept."""
+    rgb = src[..., :3].astype(np.int16)
+    alpha = src[..., 3] > 40
+    if not alpha.any():
+        return np.zeros(alpha.shape, np.uint8)
+    h, w = alpha.shape
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    luma = r + g + b
+    sat = np.maximum(np.maximum(r, g), b) - np.minimum(np.minimum(r, g), b)
+    skin = alpha & (r > g + 8) & (r > b + 18) & (r > 110) & (luma > 240) & (luma < 640)
+    band = np.zeros_like(alpha)
+    band[int(h * 0.32):int(h * 0.64), int(w * 0.16):int(w * 0.84)] = True
+    white = alpha & (sat < 36) & (luma > 520)
+    blue = alpha & (b > r + 8) & (b >= g - 10) & (b > 70) & (luma > 90) & (luma < 520)
+    dark = alpha & (luma < 105)
+    upper = np.zeros_like(alpha)
+    upper[:int(h * 0.58)] = True
+    sides = np.zeros_like(alpha)
+    sides[:, :int(w * 0.32)] = True
+    sides[:, int(w * 0.68):] = True
+    grey = alpha & (sat < 46) & (luma > 360) & ~skin & ~(white & band) & (upper | sides)
+    brown = alpha & ~skin & (luma < 320) & (luma > 30)
+    lab = np.zeros((h, w), np.uint8)
+    lab[alpha] = 1
+    lab[brown | grey | (dark & ~band)] = 2
+    lab[skin] = 1
+    # A long side of hair must not eat the face. The centre, under the hairline, stays skin.
+    centre = np.zeros_like(alpha)
+    centre[int(h * 0.30):int(h * 0.78), int(w * 0.34):int(w * 0.66)] = True
+    lab[centre & skin] = 1
+    lab[white & band] = 3
+    lab[blue & band] = 4
+    lab[dark & band] = 5
+    low = np.zeros_like(alpha)
+    low[int(h * 0.62):int(h * 0.82), int(w * 0.28):int(w * 0.72)] = True
+    lip = alpha & low & (r > 145) & (r > g + 18) & (r > b + 22) & (luma < 420)
+    lab[lip] = 6
+    lab[~alpha] = 0
+    return lab
+
+
+def _close_mask(mask, radius):
+    """Fill the gaps inside a streaky hair mass so a hairline is one shape."""
+    out = mask.copy()
+    ys, xs = np.nonzero(mask)
+    h, w = mask.shape
+    for y, x in zip(ys.tolist(), xs.tolist()):
+        out[max(0, y - radius):min(h, y + radius + 1), max(0, x - radius):min(w, x + radius + 1)] = True
+    return out
+
+
+def _solid_hair(lab):
+    """Hair is whatever connects to the crown. The face under the hairline stays skin."""
+    h, w = lab.shape
+    cand = _close_mask(lab == 2, 2)
+    blocked = np.zeros((h, w), bool)
+    blocked[int(h * 0.46):, int(w * 0.30):int(w * 0.70)] = True
+    blocked[int(h * 0.70):, :] = True
+    seen = np.zeros((h, w), bool)
+    q = deque()
+    for x in range(w):
+        col = np.nonzero(cand[:, x])[0]
+        if len(col) == 0 or col[0] > h * 0.22:
+            continue
+        y = int(col[0])
+        if blocked[y, x] or seen[y, x]:
+            continue
+        seen[y, x] = True
+        q.append((y, x))
+    while q:
+        y, x = q.popleft()
+        for yy, xx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+            if yy < 0 or xx < 0 or yy >= h or xx >= w or seen[yy, xx] or blocked[yy, xx] or not cand[yy, xx]:
+                continue
+            seen[yy, xx] = True
+            q.append((yy, xx))
+    return seen
+
+
+def _eye_pair(lab, hair):
+    """Two eye centres, as fractions of the portrait. Iris first, then the whites, then the pupils."""
+    h, w = lab.shape
+
+    def pair(mask):
+        pts = np.argwhere(mask)
+        if len(pts) < 10:
+            return None
+        left = pts[pts[:, 1] < w * 0.46]
+        right = pts[pts[:, 1] > w * 0.54]
+        if len(left) < 4 or len(right) < 4:
+            return None
+        ly, lx = float(left[:, 0].mean()) / h, float(left[:, 1].mean()) / w
+        ry, rx = float(right[:, 0].mean()) / h, float(right[:, 1].mean()) / w
+        if rx - lx < 0.16:
+            return None
+        return ((ly, lx), (ry, rx))
+
+    found = pair(lab == 4) or pair(lab == 3)
+    if found:
+        return found
+    window = np.zeros_like(lab, bool)
+    window[int(h * 0.32):int(h * 0.64), int(w * 0.18):int(w * 0.82)] = True
+    found = pair((lab == 5) & window & ~hair)
+    if found:
+        return found
+    # The portrait still has two eyes. Keep them apart, on the open face.
+    return ((0.50, 0.36), (0.50, 0.66))
+
+
+def _trace_into_head(img, head, skin, hair, iris, portrait, style="short", glasses=None, stubble=False, beard=False):
+    """Redraw the portrait's hairline, eye spacing, nose and jaw inside the skull.
+
+    The portrait's colours are not copied. Each mark is repainted in the body's flat pixels,
+    at the head's size, and only where the body's head already is."""
+    src = np.asarray(portrait.convert("RGBA")) if not isinstance(portrait, np.ndarray) else portrait
+    ys, xs = np.nonzero(src[..., 3] > 40)
+    if len(ys) == 0 or not head.any():
+        return
+    src = src[int(ys.min()):int(ys.max()) + 1, int(xs.min()):int(xs.max()) + 1]
+    lab = _trace_labels(src)
+    drawn = np.nonzero(lab > 0)
+    if len(drawn[0]) == 0:
+        return
+    lab = lab[int(drawn[0].min()):int(drawn[0].max()) + 1, int(drawn[1].min()):int(drawn[1].max()) + 1]
+    ph, pw = lab.shape
+    hair_mask = _solid_hair(lab)
+    if style == "long":
+        # Black hair on the crown and both sides. The centre of the face stays open.
+        hair_mask[:int(ph * 0.30), :] = lab[:int(ph * 0.30), :] > 0
+        hair_mask[:, :int(pw * 0.20)] = lab[:, :int(pw * 0.20)] > 0
+        hair_mask[:, int(pw * 0.80):] = lab[:, int(pw * 0.80):] > 0
+        hair_mask[int(ph * 0.32):int(ph * 0.78), int(pw * 0.28):int(pw * 0.72)] = False
+    if style == "bangs":
+        hair_mask[int(ph * 0.40):, int(pw * 0.24):int(pw * 0.76)] = False
+    if style == "bald":
+        hair_mask[:] = False
+    eyes = _eye_pair(lab, hair_mask)
+    lips = np.argwhere(lab == 6)
+    if len(lips) > 12:
+        mouth_y = float(np.median(lips[:, 0])) / ph
+        mouth_x = float(np.median(lips[:, 1])) / pw
+        mouth_w = float(lips[:, 1].max() - lips[:, 1].min()) / pw
+    else:
+        mouth_y, mouth_x, mouth_w = 0.74, 0.50, 0.18
+
+    def span(frac):
+        row = lab[min(ph - 1, int(frac * ph))]
+        cols = np.nonzero(row == 1)[0]
+        if len(cols) < 4:
+            return None
+        return (cols.max() - cols.min()) / pw
+
+    cheek, chin = span(0.58), span(0.82)
+    narrow = cheek is not None and chin is not None and chin < cheek * 0.86
+
+    hys, hxs = np.nonzero(head)
+    top, bot = int(hys.min()), int(hys.max())
+    left, right = int(hxs.min()), int(hxs.max())
+    hh, ww = bot - top + 1, right - left + 1
+    small_hair = np.asarray(
+        Image.fromarray((hair_mask.astype(np.uint8) * 255)).resize((ww, hh), Image.NEAREST)) > 0
+    shade = _shift(skin, -36)
+    deep = _shift(skin, -58)
+    lip = tuple(int(skin[i] * 0.40 + (176, 86, 90)[i] * 0.60) for i in range(3))
+    hair_c = (196, 198, 194) if style == "cap" else tuple(int(c) for c in hair)
+    white = (248, 246, 240)
+    pupil = (12, 10, 12)
+    frame = tuple(int(c) for c in glasses) if glasses else None
+    # A pale iris becomes a grey slit at this size. Keep its hue and give it enough colour to read.
+    iris_c = tuple(int(c) for c in iris)
+    if max(iris_c) - min(iris_c) < 50:
+        iris_c = tuple(int(iris_c[i] * 0.40 + (48, 110, 186)[i] * 0.60) for i in range(3))
+
+    def put(y, x, color):
+        if 0 <= y < img.shape[0] and 0 <= x < img.shape[1] and head[y, x]:
+            img[y, x, :3] = color
+
+    for y, x in zip(hys, hxs):
+        if style == "cap":
+            rel = (y - top) / max(1, hh - 1)
+            # A cap, not white hair: a solid crown and a short brim, the face left clear.
+            img[y, x, :3] = hair_c if rel < 0.36 or (rel < 0.44 and left + ww * 0.12 <= x <= right - ww * 0.12) else skin
+        else:
+            img[y, x, :3] = hair_c if small_hair[y - top, x - left] else skin
+    if narrow:
+        keep = max(4, int(ww * (chin / max(cheek, 0.01))))
+        margin = max(1, (ww - keep) // 2)
+        for y, x in zip(hys, hxs):
+            if y > top + int(hh * 0.62) and (x < left + margin or x > right - margin):
+                img[y, x, :3] = shade
+    if beard:
+        beard_c = _shift(hair_c, -18)
+        for y, x in zip(hys, hxs):
+            rel_y = (y - top) / max(1, hh - 1)
+            rel_x = (x - left) / max(1, ww - 1)
+            on_mouth = abs(rel_x - mouth_x) < mouth_w * 0.45 and abs(rel_y - mouth_y) < 0.06
+            if rel_y > mouth_y and not on_mouth and (rel_y > 0.80 or rel_x < 0.30 or rel_x > 0.70):
+                img[y, x, :3] = beard_c
+
+    def eye_at(fy, fx):
+        cy = top + int(round(fy * (hh - 1)))
+        cx = left + int(round(fx * (ww - 1)))
+        for dx in range(-2, 3):
+            put(cy - 2, cx + dx, pupil)
+        put(cy - 1, cx - 1, white)
+        put(cy - 1, cx, iris_c)
+        put(cy - 1, cx + 1, pupil)
+        put(cy - 1, cx + 2, white)
+        put(cy, cx - 1, white)
+        put(cy, cx, white)
+        put(cy, cx + 1, iris_c)
+        if frame:
+            for dx in range(-3, 4):
+                put(cy - 3, cx + dx, frame)
+                put(cy + 1, cx + dx, frame)
+            for dy in range(-2, 2):
+                put(cy + dy, cx - 3, frame)
+                put(cy + dy, cx + 3, frame)
+        return cy, cx
+
+    (fy0, fx0), (fy1, fx1) = eyes
+    # The portrait is three-quarter, so one eye sits higher. On a 20px head that reads
+    # as a broken face. Keep the spacing and the height, and draw the pair level.
+    fy = (fy0 + fy1) / 2
+    fx0 = min(0.70, max(0.30, fx0))
+    fx1 = min(0.70, max(0.30, fx1))
+    c0 = eye_at(fy, fx0)
+    c1 = eye_at(fy, fx1)
+    if frame:
+        bridge_y = (c0[0] + c1[0]) // 2 - 2
+        step = 1 if c1[1] >= c0[1] else -1
+        for x in range(c0[1], c1[1] + step, step):
+            put(bridge_y, x, frame)
+
+    nose_x = (c0[1] + c1[1]) // 2
+    nose_top = max(c0[0], c1[0]) + 2
+    nose_bot = top + int(round(mouth_y * (hh - 1))) - 1
+    broad = mouth_w > 0.28
+    for y in range(nose_top, max(nose_top + 2, nose_bot)):
+        put(y, nose_x, deep)
+        if broad:
+            put(y, nose_x + 1, shade)
+    put(max(nose_top, nose_bot), nose_x - 1, deep)
+    put(max(nose_top, nose_bot), nose_x, deep)
+    put(max(nose_top, nose_bot), nose_x + 1, deep)
+
+    my = top + int(round(mouth_y * (hh - 1)))
+    mx = left + int(round(mouth_x * (ww - 1)))
+    half = max(2, min(5, int(round(mouth_w * ww / 2))))
+    for dx in range(-half, half + 1):
+        put(my, mx + dx, lip)
+        if abs(dx) < half:
+            put(my + 1, mx + dx, deep)
+    if stubble:
+        for dx in range(-half - 1, half + 2):
+            if dx % 2 == 0:
+                put(my - 2, mx + dx, shade)
+                put(my + 3, mx + dx, shade)
+
+
+
 def ink_likeness(img, ids, view, fr, rest, hair_rgb, hints=None):
     """Draw a flat face inside the body's own head. Nothing from the portrait is pasted on.
 
     Skin is the neck colour, so the jaw and the neck are the same pixels and they sit on the
     shirt. Eyes, nose, mouth and hair are drawn in those pixels. Nothing hangs off the skull."""
-    del fr, rest, view  # the body's head is already posed; the face is drawn into that silhouette
+    del fr, rest  # the body's head is already posed; the face is drawn into that silhouette
     img = img.copy()
     ids = ids.copy()
     painted = np.zeros(ids.shape, bool)
@@ -633,7 +900,6 @@ def ink_likeness(img, ids, view, fr, rest, hair_rgb, hints=None):
     neck = ids == 3
     skin = _median_color(img, neck, _median_color(img, ids == 1, (210, 170, 140)))
     hair = np.array(hair_rgb, np.uint8)
-    style = hints.get("hair", "short")
     img[head, :3] = skin
     img[head, 3] = 255
     if neck.any():
@@ -642,248 +908,25 @@ def ink_likeness(img, ids, view, fr, rest, hair_rgb, hints=None):
     painted[head | neck] = True
     hys = np.nonzero(head)[0]
     hxs = np.nonzero(head.any(axis=0))[0]
-    top, bot = int(hys.min()), int(hys.max())
     left, right = int(hxs.min()), int(hxs.max())
-    hh = max(1, bot - top)
-    wide = max(1, right - left)
 
-    def put(y, x, color):
-        if 0 <= y < CELL and 0 <= x < CELL and head[y, x]:
-            img[y, x, :3] = color
-            return True
-        return False
-
-    def span(y):
-        if y < 0 or y >= CELL:
-            return None
-        cols = np.nonzero(head[y])[0]
-        if len(cols) < 8:
-            return None
-        return int(cols.min()), int(cols.max())
-
-    lit = _shift(hair, 42)
-    rim = _shift(hair, -40)
-    for y in range(top, bot + 1):
-        cols = np.nonzero(head[y])[0]
-        if len(cols) == 0:
-            continue
-        for x in cols:
-            rel_y = (y - top) / hh
-            rel_x = (int(x) - left) / wide
-            if not _hair_here(style, rel_y, rel_x):
-                continue
-            if rel_y < 0.06:
-                put(y, int(x), rim)
-            elif style in ("short", "curls") and (int(x) * 3 + y) % 7 == 0:
-                put(y, int(x), lit)
-            else:
-                put(y, int(x), hair)
-    if style == "cap":
-        brim0 = top + max(3, int(0.24 * hh))
-        brim1 = min(bot, brim0 + max(2, hh // 14))
-        for y in range(top, brim1):
-            sp = span(y)
-            if sp is None:
-                continue
-            color = (36, 38, 44) if y >= brim0 else (232, 230, 224)
-            for x in range(sp[0], sp[1] + 1):
-                put(y, x, color)
-
-    # Each face sits at its own height. A high forehead puts the eyes lower.
-    eye_kind = hints.get("eye", "open")
-    want = top + int(hints.get("eye_at", 0.48) * hh)
-    eye_y, eye_lo, eye_hi = want, left, right
-    for y in range(max(top, want - 2), min(bot, want + 3)):
-        sp = span(y)
-        if sp is not None:
-            eye_y, eye_lo, eye_hi = y, sp[0], sp[1]
-            break
     iris = hints.get("iris", (70, 44, 28))
-    pupil = (16, 12, 14)
-    white = (244, 242, 236)
-    if eye_kind == "deep":
-        brow = (90, 86, 84) if style == "receding" else (36, 28, 24)
-    elif style == "bald":
-        brow = (48, 32, 28)
-    elif style == "cap":
-        brow = (48, 36, 28)
-    else:
-        brow = rim
-    mid = (eye_lo + eye_hi) // 2
-    gap = int(hints.get("gap", 3))
-    # (x, width, rows) per eye. Rows are brow / colour / optional lower lid.
-    if eye_kind == "round":
-        boxes = ((mid - gap - 3, 3), (mid + gap, 3))
-    elif eye_kind == "narrow":
-        boxes = ((mid - gap - 5, 5), (mid + gap, 4))
-    elif eye_kind == "squint":
-        boxes = ((mid - gap - 3, 3), (mid + gap, 3))
-    elif eye_kind == "deep":
-        boxes = ((mid - gap - 3, 3), (mid + gap, 3))
-    else:
-        boxes = ((mid - gap - 4, 4), (mid + gap, 4))
-    for ox, width in boxes:
-        if eye_kind == "deep":
-            for dx in range(width + 2):
-                put(eye_y, ox - 1 + dx, brow)
-                put(eye_y + 1, ox - 1 + dx, brow)
-            put(eye_y + 2, ox, white)
-            put(eye_y + 2, ox + 1, pupil)
-            put(eye_y + 2, ox + 2, white)
-        elif eye_kind == "narrow":
-            for dx in range(width):
-                put(eye_y, ox + dx, brow)
-            put(eye_y + 1, ox, white)
-            put(eye_y + 1, ox + 1, iris)
-            put(eye_y + 1, ox + width // 2, pupil)
-            put(eye_y + 1, ox + width - 2, iris)
-            put(eye_y + 1, ox + width - 1, white)
-        elif eye_kind == "squint":
-            for dx in range(width):
-                put(eye_y, ox + dx, brow)
-            put(eye_y + 1, ox, white)
-            put(eye_y + 1, ox + 1, pupil)
-            put(eye_y + 1, ox + 2, white)
-        elif eye_kind == "round":
-            for dx in range(width):
-                put(eye_y, ox + dx, brow)
-            put(eye_y + 1, ox, white)
-            put(eye_y + 1, ox + 1, iris)
-            put(eye_y + 1, ox + 2, white)
-            put(eye_y + 2, ox, iris)
-            put(eye_y + 2, ox + 1, pupil)
-            put(eye_y + 2, ox + 2, white)
-        else:
-            for dx in range(width):
-                put(eye_y, ox + dx, brow)
-            put(eye_y + 1, ox, white)
-            put(eye_y + 1, ox + 1, iris)
-            put(eye_y + 1, ox + 2, pupil)
-            put(eye_y + 1, ox + 3, white)
-            for dx in range(width):
-                put(eye_y + 2, ox + dx, white)
-    if hints.get("wrinkles"):
-        for ox, width in boxes:
-            put(eye_y + 2, ox - 2, _shift(skin, -36))
-            put(eye_y + 3, ox - 1, _shift(skin, -24))
-            put(eye_y + 2, ox + width + 1, _shift(skin, -36))
-    if hints.get("glasses"):
-        frame = hints["glasses"]
-        for ox, width in boxes:
-            y0 = eye_y if eye_kind != "deep" else eye_y + 1
-            for dx in range(-1, width + 1):
-                put(y0, ox + dx, frame)
-            for dy in range(1, 3 if eye_kind != "narrow" else 2):
-                put(y0 + dy, ox - 1, frame)
-                put(y0 + dy, ox + width, frame)
-        put(eye_y, mid - 1, frame)
-        put(eye_y, mid, frame)
-    front = boxes[-1][0]
-
-    shadow = _shift(skin, -32)
-    nostril = _shift(skin, -58)
-    nose = hints.get("nose", "narrow")
-    nx = front - 1
-    ny = eye_y + (3 if eye_kind in ("open", "round") else 2)
-    if nose == "broad":
-        put(ny, nx - 1, shadow)
-        put(ny, nx, nostril)
-        put(ny, nx + 1, nostril)
-        put(ny, nx + 2, shadow)
-        put(ny + 1, nx, shadow)
-        put(ny + 1, nx + 1, shadow)
-    elif nose == "long":
-        for i in range(4):
-            put(ny + i, nx, nostril if i == 3 else shadow)
-        put(ny + 3, nx + 1, nostril)
-    elif nose == "small":
-        put(ny, nx, nostril)
-    else:
-        put(ny, nx, shadow)
-        put(ny + 1, nx, nostril)
-        put(ny + 2, nx, shadow)
-
-    lip = tuple(int(skin[i] * 0.55 + (150, 78, 82)[i] * 0.45) for i in range(3))
-    lip_dark = _shift(lip, -28)
-    mouth = hints.get("mouth", "closed")
-    if nose == "long":
-        my = ny + 5
-    elif nose == "broad":
-        my = ny + 3
-    elif nose == "small":
-        my = ny + 2
-    else:
-        my = ny + 3
-    mx = nx - (3 if mouth in ("wide", "smile") else 2)
-    if mouth == "wide":
-        put(my, mx, lip)
-        put(my, mx + 5, lip)
-        put(my, mx + 1, lip)
-        put(my, mx + 4, lip)
-        for dx in range(2, 4):
-            put(my + 1, mx + dx, (48, 28, 32))
-    elif mouth == "smile":
-        for dx in range(5):
-            put(my, mx + dx, lip)
-        put(my + 1, mx + 1, lip)
-        put(my + 1, mx + 2, (236, 230, 220))
-        put(my + 1, mx + 3, (236, 230, 220))
-        put(my + 1, mx + 4, lip)
-    elif mouth == "thin":
-        put(my, mx + 1, lip)
-        put(my, mx + 2, lip_dark)
-        put(my, mx + 3, lip)
-        put(my + 1, mx, lip_dark)
-        put(my + 1, mx + 4, lip_dark)
-    elif mouth == "small":
-        put(my, mx + 1, lip)
-        put(my, mx + 2, lip_dark)
-        put(my, mx + 3, lip)
-    else:
-        # A closed mouth: one lip, no teeth, not a bar.
-        for dx in range(4):
-            put(my, mx + dx, lip if dx in (0, 3) else lip_dark)
-
-    jaw = hints.get("jaw")
-    cheek = _shift(skin, -26)
-    if jaw == "narrow":
-        for y in range(my, bot + 1):
-            cols = np.nonzero(head[y])[0]
-            if len(cols) < 8:
-                continue
-            for x in list(cols[:2]) + list(cols[-2:]):
-                put(y, int(x), cheek)
-    elif jaw == "hollow":
-        for y in range(eye_y + 3, my + 1):
-            cols = np.nonzero(head[y])[0]
-            if len(cols) < 8:
-                continue
-            put(y, int(cols[1]), cheek)
-            put(y, int(cols[-2]), cheek)
-
-    stubble = hints.get("stubble")
-    beard = hints.get("beard")
-    if stubble == "light":
-        shade = _shift(skin, -18)
-        for y in (my - 1, my + 2, my + 3, my + 4):
-            cols = np.nonzero(head[y])[0] if 0 <= y < CELL else []
-            if len(cols) < 6:
-                continue
-            lo = int(cols[len(cols) // 5])
-            hi = int(cols[-1 - len(cols) // 5])
-            for x in range(lo, hi + 1):
-                if (x + y) % 3 == 0 and head[y, x] and not (y == my and mx <= x < mx + 6):
-                    put(y, x, shade)
-    if beard == "beard":
-        shade = _shift(skin, -46)
-        for y in range(my + 2, bot + 1):
-            sp = span(y)
-            if sp is None:
-                continue
-            lo = sp[0] + (sp[1] - sp[0]) // 5
-            hi = sp[1] - (sp[1] - sp[0]) // 6
-            for x in range(lo, hi + 1):
-                put(y, x, shade)
+    if hints.get("id") == "feifei":
+        hair = np.array((10, 8, 8), np.uint8)
+    portrait = None
+    path = hints.get("portrait")
+    if path and os.path.isfile(path):
+        portrait = Image.open(path)
+    elif view is not None:
+        portrait = view.src
+    if portrait is not None:
+        _trace_into_head(
+            img, head, skin, hair, iris, portrait,
+            style=hints.get("hair") or "short",
+            glasses=hints.get("glasses"),
+            stubble=hints.get("stubble") == "light",
+            beard=hints.get("beard") == "beard",
+        )
 
     # One pixel of the crown above the skull, only directly over it, so the head
     # keeps its height without a patch hanging off the side.
