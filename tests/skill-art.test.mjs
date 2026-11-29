@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { inflateSync } from "node:zlib";
 import { allSkillClips, clipSignature, skillClip, skillDrawPose, skillTravel } from "../src/combat/skill-clips.js";
 import { loadAllCharacters, discoverCharacters } from "../src/characters/index.js";
 import { BTN, N, hold, makeMatch, place, tap } from "./helpers.mjs";
@@ -165,9 +166,67 @@ test("send me location stays standing and the pin is the effect", () => {
   assert.equal(pose.anim, "heavy_punch");
 });
 
-test("travel frames stay colored instead of a white flash", async () => {
-  const { fileURLToPath } = await import("node:url");
-  const sharp = (await import("sharp")).default;
+/** 8-bit RGBA, non-interlaced. Skill sheets are stored that way. */
+function decodeRgbaPng(buf) {
+  let o = 8;
+  let width = 0;
+  let height = 0;
+  let bitDepth = 0;
+  let colorType = 0;
+  const idat = [];
+  while (o + 8 <= buf.length) {
+    const len = buf.readUInt32BE(o);
+    o += 4;
+    const type = buf.toString("ascii", o, o + 4);
+    o += 4;
+    const data = buf.subarray(o, o + len);
+    o += len + 4;
+    if (type === "IHDR") {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      bitDepth = data[8];
+      colorType = data[9];
+    } else if (type === "IDAT") idat.push(data);
+    else if (type === "IEND") break;
+  }
+  assert.equal(bitDepth, 8, "skill sheets are 8-bit");
+  assert.equal(colorType, 6, "skill sheets are RGBA");
+  const raw = inflateSync(Buffer.concat(idat));
+  const bpp = 4;
+  const stride = width * bpp;
+  const out = Buffer.alloc(height * stride);
+  let s = 0;
+  const paeth = (a, b, c) => {
+    const p = a + b - c;
+    const pa = Math.abs(p - a);
+    const pb = Math.abs(p - b);
+    const pc = Math.abs(p - c);
+    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+  };
+  for (let y = 0; y < height; y += 1) {
+    const filter = raw[s];
+    s += 1;
+    const row = y * stride;
+    const prev = y > 0 ? row - stride : -1;
+    for (let x = 0; x < stride; x += 1) {
+      const v = raw[s];
+      s += 1;
+      const left = x >= bpp ? out[row + x - bpp] : 0;
+      const up = prev >= 0 ? out[prev + x] : 0;
+      const ul = prev >= 0 && x >= bpp ? out[prev + x - bpp] : 0;
+      let value = v;
+      if (filter === 1) value = (v + left) & 255;
+      else if (filter === 2) value = (v + up) & 255;
+      else if (filter === 3) value = (v + ((left + up) >> 1)) & 255;
+      else if (filter === 4) value = (v + paeth(left, up, ul)) & 255;
+      else if (filter !== 0) throw new Error(`bad png filter ${filter}`);
+      out[row + x] = value;
+    }
+  }
+  return { width, height, data: out };
+}
+
+test("travel frames stay colored instead of a white flash", () => {
   const watch = [
     "dario-constitutional-barrier",
     "mark-send-me-location",
@@ -179,20 +238,29 @@ test("travel frames stay colored instead of a white flash", async () => {
     "chris-circuit-trace",
   ];
   for (const id of watch) {
-    const file = fileURLToPath(new URL(`../assets/vfx/skills/${id}.png`, import.meta.url));
-    const { data, info } = await sharp(file)
-      .extract({ left: 160 * 3, top: 0, width: 160, height: 160 })
-      .ensureAlpha()
-      .raw()
-      .toBuffer({ resolveWithObject: true });
+    const png = decodeRgbaPng(readFileSync(new URL(`../assets/vfx/skills/${id}.png`, import.meta.url)));
+    assert.equal(png.width, 1280, id);
+    assert.equal(png.height, 160, id);
+    const cell = 160;
+    const frame = 3;
     let opaque = 0;
     let white = 0;
     let colored = 0;
-    for (let i = 0; i < data.length; i += info.channels) {
-      if (data[i + 3] < 40) continue;
-      opaque += 1;
-      if (data[i] > 225 && data[i + 1] > 225 && data[i + 2] > 225) white += 1;
-      else colored += 1;
+    for (let y = 0; y < cell; y += 1) {
+      for (let x = 0; x < cell; x += 1) {
+        const i = (y * png.width + frame * cell + x) * 4;
+        const r = png.data[i];
+        const g = png.data[i + 1];
+        const b = png.data[i + 2];
+        const a = png.data[i + 3];
+        if (a < 40) continue;
+        opaque += 1;
+        // A blank flash is unsaturated white. A light pin hole or highlight is not.
+        const max = Math.max(r, g, b);
+        const min = Math.min(r, g, b);
+        if (max > 225 && max - min < 18) white += 1;
+        else colored += 1;
+      }
     }
     assert.ok(colored > 500, `${id} has only ${colored} colored pixels`);
     assert.ok(opaque > 0 && white / opaque < 0.25, `${id} is ${(white / opaque).toFixed(2)} white`);
