@@ -7,13 +7,13 @@
 Per frame:
   1. Mode downscale (supersample -> 1x): every output pixel takes the most common part id and, inside that
      part, the most common toon colour of its block. No blending, so the palette stays the material bands.
-  2. The likeness is inked into the head of that same drawing. The face keeps its own colours
-     (eyes, mouth, brows, skin shading, hair). It is not posterized or recolored onto the body
-     palette, and it does not change between walk, run, and a jab. A cap or tall hair that belongs
-     to the person stays attached to the crown. The silhouette stays the body's, so there is no
-     pasted head and no neck cut.
-  3. One 1 px outline around the whole silhouette. Body pixels share one palette; inked face pixels
-     are left alone. No seam is drawn between limbs.
+  2. The likeness is inked into the body's own head. It is flattened to a few flat colours, the
+     same language as the toon body, and the skin is the neck's colour, so the jaw, the neck and
+     the collar are one surface. Nothing is pasted on, and the head stays the body's size. A cap
+     or tall hair that belongs to the person stays attached to the crown. Walk, run, and a jab
+     share one face.
+  3. One 1 px outline around the whole silhouette, then one shared palette. No seam is drawn
+     between limbs.
 Then the atlas: every animation in `build.json` (shared states and move-module animations), plus derived
 entries (walk_back = walk_fwd reversed at 80% speed). Frames are trimmed to their pixels, de-duplicated and
 shelf-packed into the smallest sheet (each rect carries its own feet `anchor`), with `strideSpeed` measured
@@ -32,7 +32,6 @@ from PIL import Image, ImageDraw, ImageFont
 
 import headgrade
 import headmeta
-import neck
 
 key_background = headmeta.key_background  # used by prep_head.py and heads/make_heads.py
 
@@ -468,20 +467,49 @@ def calibrate_heads(heads, raw, meta, cfg):
     return True
 
 
-def _skin_tone(img, ids):
-    neck = ids == 3
-    if neck.any():
-        return np.median(img[neck][:, :3], axis=0).astype(np.float32)
-    return None
+def _hex(value, fallback):
+    if not isinstance(value, str):
+        return fallback
+    s = value.strip().lstrip("#")
+    if len(s) != 6:
+        return fallback
+    try:
+        return tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))
+    except ValueError:
+        return fallback
 
 
-def ink_likeness(img, ids, view, fr, rest):
-    """Paint the likeness onto the body's head, still one drawing.
+def _median_color(img, mask, fallback):
+    if not mask.any():
+        return np.array(fallback, np.uint8)
+    return np.median(img[mask][:, :3], axis=0).astype(np.uint8)
 
-    The portrait is turned toward the nose and its cyan rim is gone. It is drawn only where the
-    body's head is, so a front-facing cutout cannot hang off the back of the skull. Whatever of the
-    scalp the portrait does not cover takes the portrait's hair colour. One outline is drawn afterwards."""
+
+def _poster(rgba, n=5):
+    """Flatten a likeness to a handful of flat colours, the same language as the toon body."""
+    alpha = rgba[..., 3] > 127
+    if not alpha.any():
+        return rgba
+    rgb = rgba[..., :3]
+    flat = rgb.copy()
+    q = Image.fromarray(rgb).quantize(colors=n, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    pal = np.array(q.getpalette()[: n * 3], np.uint8).reshape(-1, 3)
+    idx = np.asarray(q)
+    flat[alpha] = pal[idx[alpha] % len(pal)]
+    out = np.zeros_like(rgba)
+    out[..., :3] = flat
+    out[..., 3] = np.where(alpha, 255, 0)
+    return out
+
+
+def ink_likeness(img, ids, view, fr, rest, hair_rgb):
+    """Draw the likeness inside the body's own head. Nothing is pasted on.
+
+    The head stays the body's silhouette and the body's size. Skin takes the neck colour, so the
+    jaw, the neck and the collar are one surface. Hair takes the body's hair colour. Eyes, mouth
+    and glasses stay as the other flat colours. A cap or long hair may sit just above the crown."""
     rgba, zone, pivot = view.get(head_tilt(fr["head"], rest))
+    rgba = _poster(rgba, 8)
     img = img.copy()
     ids = ids.copy()
     painted = np.zeros(ids.shape, bool)
@@ -499,54 +527,121 @@ def ink_likeness(img, ids, view, fr, rest):
     face = layer[..., 3] > 0
     if not face.any():
         return img, ids, painted
-    skin = _skin_tone(img, ids)
-    # The turned portrait is the head, including its hair. The generated scalp would show as a
-    # second shape behind it.
-    scalp = np.isin(ids, HEAD_PARTS)
-    img[scalp] = 0
-    ids = np.where(scalp, 0, ids)
-    if skin is not None and zl.any():
-        rows = np.nonzero(zl.any(axis=1))[0]
-        span = max(1, int(rows.max() - rows.min()))
-        t = np.clip((np.arange(CELL) - int(rows.min())) / span, 0, 1).astype(np.float32)
-        band = zl & face
-        dark = layer[..., :3].max(axis=-1) < 90
-        mix = band & ~dark
-        if mix.any():
-            src = layer[..., :3].astype(np.float32)
-            tw = np.broadcast_to(t[:, None], layer.shape[:2])
-            src[mix] = src[mix] * (1.0 - tw[mix][:, None]) + skin * tw[mix][:, None]
-            layer[..., :3] = src.astype(np.uint8)
-    front = np.isin(ids, FRONT_PARTS)
-    paint = face & ~front
+    skin = _median_color(img, ids == 3, _median_color(img, ids == 1, (210, 170, 140)))
+    hair = np.array(hair_rgb, np.uint8)
+    # The biggest flat colour on the lower face is skin; the biggest on the crown is hair.
+    # Both become the body's own colours so the neck and the face are one surface.
+    ys, _xs = np.nonzero(face)
+    mid = int(np.median(ys))
+
+    def dominant(sel):
+        cols = layer[sel][:, :3]
+        if len(cols) == 0:
+            return None
+        packed = (cols[:, 0].astype(np.int32) << 16) | (cols[:, 1].astype(np.int32) << 8) | cols[:, 2]
+        vals, cnt = np.unique(packed, return_counts=True)
+        return int(vals[cnt.argmax()])
+
+    skin_key = dominant(face & (np.arange(CELL)[:, None] >= mid))
+    hair_key = dominant(face & (np.arange(CELL)[:, None] < mid))
+    recol = layer[..., :3].copy()
+    packed = (recol[:, :, 0].astype(np.int32) << 16) | (recol[:, :, 1].astype(np.int32) << 8) | recol[:, :, 2]
+    if skin_key is not None:
+        recol[packed == skin_key] = skin
+    if hair_key is not None and hair_key != skin_key:
+        src = np.array([(hair_key >> 16) & 255, (hair_key >> 8) & 255, hair_key & 255])
+        # A light grey cap is not hair. Recolour only when it is actually hair.
+        sat = int(src.max() - src.min())
+        light_cap = sat < 28 and int(src.sum()) > 420 and int(hair.sum()) < 420
+        if not light_cap:
+            recol[packed == hair_key] = hair
+    layer[..., :3] = recol
+    head = np.isin(ids, (1, 2))
+    # A light cap (Noam) is drawn as flat pixels on the skull, not as the portrait's cap
+    # smeared across the eyes. The brim is a dark band. The face is everything below it.
+    rgb = layer[..., :3].astype(np.int16)
+    # The cap is measured on the likeness itself. Poster colours warm the white and hide it.
+    src_img = np.asarray(view.src)
+    src_a = src_img[..., 3] > 127
+    src_rgb = src_img[..., :3].astype(np.int16)
+    src_sat = src_rgb.max(axis=-1) - src_rgb.min(axis=-1)
+    src_light = src_a & (src_sat < 32) & (src_rgb.sum(axis=-1) > 520)
+    cap = False
+    if head.any() and src_light.sum() > 80:
+        sys_rows = np.nonzero(src_a.any(axis=1))[0]
+        cut = int(sys_rows.min() + 0.42 * max(1, sys_rows.max() - sys_rows.min()))
+        upper = src_a[:cut]
+        cap = bool(upper.any() and src_light[:cut][upper].sum() > 0.28 * upper.sum())
+    if cap:
+        hys = np.nonzero(head)[0]
+        hxs = np.nonzero(head.any(axis=0))[0]
+        top, bot = int(hys.min()), int(hys.max())
+        hh = max(1, bot - top)
+        brim0 = top + max(3, int(0.26 * hh))
+        brim1 = min(bot, brim0 + max(2, hh // 12))
+        rows = np.arange(CELL)[:, None]
+        cols = np.arange(CELL)[None, :]
+        split = int(hxs.min() + 0.42 * max(1, hxs.max() - hxs.min()))
+        cap_px = head & (rows < brim0)
+        brim_px = head & (rows >= brim0) & (rows < brim1)
+        img[cap_px & (cols < split), :3] = (196, 194, 188)
+        img[cap_px & (cols >= split), :3] = (236, 236, 232)
+        img[cap_px | brim_px, 3] = 255
+        img[brim_px, :3] = (36, 38, 44)
+        painted[cap_px | brim_px] = True
+        # The face under the brim is the body's skin, plus the dark pixels of the eyes,
+        # the mouth and the beard. The portrait's shading is not copied across.
+        face_zone = head & (rows >= brim1)
+        img[face_zone, :3] = skin
+        img[face_zone, 3] = 255
+        core = (cols > hxs.min() + 0.18 * (hxs.max() - hxs.min())) & (cols < hxs.max() - 0.08 * (hxs.max() - hxs.min()))
+        beard = face_zone & (rows > top + int(0.72 * hh)) & (rgb[..., 0] > rgb[..., 2] + 8)
+        shade = np.clip(skin.astype(np.int16) - 45, 0, 255).astype(np.uint8)
+        img[beard, :3] = shade
+        # Two flat eyes and a mouth, in the same hard pixels as the rest of the body.
+        eye = (42, 34, 30)
+        ey = top + int(0.50 * hh)
+        front = int(hxs.min() + 0.62 * max(1, hxs.max() - hxs.min()))
+        far = int(hxs.min() + 0.38 * max(1, hxs.max() - hxs.min()))
+        for ex in (front, far):
+            if 0 <= ey < CELL and 0 <= ex < CELL and head[ey, ex]:
+                img[ey, ex, :3] = eye
+                if ex + 1 < CELL and head[ey, ex + 1]:
+                    img[ey, ex + 1, :3] = eye
+        my = top + int(0.64 * hh)
+        for mx in range(front - 1, front + 3):
+            if 0 <= my < CELL and 0 <= mx < CELL and head[my, mx]:
+                img[my, mx, :3] = eye
+        painted[face_zone] = True
+        face = np.zeros_like(face)
+    # Cap and long hair sit on the crown, inside the width of the skull.
+    crown = int(np.nonzero(head)[0].min()) if head.any() else y0
+    span = np.nonzero(head.any(axis=0))[0]
+    above = face & (np.arange(CELL)[:, None] < crown + 1)
+    if len(span):
+        above &= (np.arange(CELL)[None, :] >= span.min()) & (np.arange(CELL)[None, :] <= span.max())
+    body_keeps = zl & np.isin(ids, NECK_PARTS + TORSO_PARTS + (5, 6, 7, 8, 15, 16))
+    paint = (face & head & ~body_keeps) | (above & ~np.isin(ids, (5, 6, 7, 8, 15, 16)))
     img[paint] = layer[paint]
-    img[paint, 3] = 255
     ids = np.where(paint & (ids == 0), 1, ids)
-    return img, ids, paint
+    painted[paint] = True
+    return img, ids, painted
 
 
-def finish(raw, meta, heads, view_name, anim_name=""):
-    """One outline around the whole person. The face is inked into the head; limbs are not cut apart.
+def finish(raw, meta, heads, view_name, anim_name="", hair_rgb=(48, 36, 28)):
+    """One outline around the whole person. The face is drawn into the body's head.
 
-    Returns frames and a mask of inked pixels for each frame. Walk, run, and the light attacks share
-    the three-quarter face, so a profile swap cannot turn them into a different person. On those
-    actions the jaw continues into the collar, so the portrait cut is not left as a second edge."""
+    Walk, run, and the light attacks share the three-quarter face, so a profile swap cannot turn
+    them into a different person. The neck is the body's neck."""
     view = heads.get(headmeta.resolve_view(heads, view_name)) if heads else None
     if view_name == "profile" and heads.get("threequarter") is not None:
         view = heads["threequarter"]
-    scales = None
-    scale = None
-    if view is not None and anim_name in neck.NECK_ANIMS:
-        scales = neck.scales_from_rgba(np.asarray(view.src))
     out, masks = [], []
     for i, (img, ids) in enumerate(raw):
         mask = np.zeros(img.shape[:2], bool)
         if view is not None:
-            img, ids, mask = ink_likeness(img, ids, view, meta["frames"][i], meta.get("head_rest"))
-        framed = outer_outline(img)
-        if scales is not None:
-            framed, scale = neck.weld_frame(framed, scales, scale)
-        out.append(framed)
+            img, ids, mask = ink_likeness(img, ids, view, meta["frames"][i], meta.get("head_rest"), hair_rgb)
+        out.append(outer_outline(img))
         masks.append(mask)
     return out, masks
 
@@ -730,7 +825,9 @@ def main():
                                                 for v, h in heads.items()}, "skin": build.get("skin")}
     for r in records:
         raw, meta = rendered[r["name"]]
-        frames, face = finish(raw, meta, heads, head_for(r["name"], r.get("head"), cfg), r["name"])
+        hair_cfg = cfg.get("hair") if isinstance(cfg.get("hair"), dict) else {}
+        hair_rgb = _hex(hair_cfg.get("color"), (48, 36, 28))
+        frames, face = finish(raw, meta, heads, head_for(r["name"], r.get("head"), cfg), r["name"], hair_rgb)
         contacts = [f["contact"] for f in meta["frames"]]
         speed, samples = measure_stride(meta) if r.get("locomotion") else (None, [])
         events = list(r.get("events") or [])

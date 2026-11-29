@@ -63,6 +63,7 @@
     "image": "heads/demis_tq.png",
     "heads_tall": 5.6,
     "colors": 48,
+    "top_bias": -1,
     "views": {
       "threequarter": {
         "image": "heads/demis_tq.png",
