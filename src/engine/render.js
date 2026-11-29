@@ -93,7 +93,7 @@ export function drawBarrier(ctx, w, time) {
   ctx.beginPath();
   ctx.rect(x, -w.h, w.w, w.h);
   ctx.clip();
-  ctx.fillStyle = "rgba(255,244,230,0.75)";
+  ctx.fillStyle = "rgba(74, 36, 24, 0.9)";
   const scroll = (time / 40) % 12;
   for (let y = -w.h + 6 - scroll; y < 0; y += 12) {
     const len = 6 + ((Math.abs(Math.floor(y)) * 7) % (w.w - 12));
