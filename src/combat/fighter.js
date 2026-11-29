@@ -1,5 +1,5 @@
 import { ATTACK_BUTTONS, BTN, DT, PACE, PHYS, RULES, paceForAnim } from "./constants.js";
-import { isBack, isDown, isFwd, isUp, matchDoubleTap, matchMotion } from "./input.js";
+import { isBack, isDown, isFwd, isUp, matchDoubleTap, matchMotion, relDir } from "./input.js";
 import { DEFAULT_HURTBOXES, DEFAULT_PUSHBOX, toWorld } from "./boxes.js";
 import { LOCOMOTION, attackFrameIndex, cycleFrameIndex, firstLyingFrame, isLyingPose, plantedAnchor, resolveAnim } from "./anim.js";
 import { skillClip, skillDrawPose, skillTravel } from "./skill-clips.js";
@@ -141,6 +141,8 @@ export class Fighter {
     this.mods = NO_MODS;
     this.mech = {};
     this.noBlockFrames = 0;
+    this.lockedAction = null;
+    this.bufferedGuard = null;
     this.chainCount = 0;
     this.entryInvuln = false;
   }
@@ -431,6 +433,7 @@ export class Fighter {
 
   setState(name, { keepAnim = false } = {}) {
     const changed = this.state !== name;
+    if (name !== "hitstun" && name !== "juggle") this.lockedAction = null;
     this.state = name;
     this.stateFrame = 0;
     if (name !== "attack") {
@@ -567,7 +570,9 @@ export class Fighter {
 
   update(env) {
     this.skillArt = Boolean(env.skillArt);
+    this.bufferedGuard = null;
     if (this.hitstop > 0) {
+      if (this.state === "hitstun" || this.state === "juggle") this.noteLockedInput(env);
       this.hitstop -= 1;
       if (this.state === "attack" && this.connected && !this.pendingMove && env.canAct) {
         this.pendingMove = this.findCancel(env);
@@ -851,6 +856,7 @@ export class Fighter {
   guardAgainst(fromX, env) {
     const b = env?.input;
     if (!b || !this.onField || this.ko) return null;
+    if (this.bufferedGuard) return this.bufferedGuard;
     if (!(this.isNeutral || this.state === "blockstun")) return null;
     if (this.noBlockFrames > 0 && this.state !== "blockstun") return null;
     const away = fromX >= this.x ? 1 : -1;
@@ -896,6 +902,67 @@ export class Fighter {
     this.neutral(env);
   }
 
+  /** A jump, dash, or block tapped while frozen, replayed on the first frame the stun ends. */
+  noteLockedInput(env) {
+    const b = env?.input;
+    if (!b || !env.canAct) return;
+    const d = b.dir(this.facing);
+    const prev = b.at(1);
+    const prevRel = prev ? relDir(prev.dir, this.facing) : 5;
+    if (isUp(d) && !isUp(prevRel)) this.lockedAction = { kind: "jump", dir: d };
+    if (!this.mods.noDash && matchDoubleTap(b, 6, this.facing)) this.lockedAction = { kind: "dash", dir: 1 };
+    if (!this.mods.noDash && matchDoubleTap(b, 4, this.facing)) this.lockedAction = { kind: "dash", dir: -1 };
+    if (b.current.pressed & BTN.BLOCK) this.lockedAction = { kind: "block", down: isDown(d) };
+  }
+
+  consumeLockedAction(env) {
+    const act = this.lockedAction;
+    this.lockedAction = null;
+    if (!act || !env?.canAct) return false;
+    const b = env.input;
+    const d = b ? b.dir(this.facing) : 5;
+    if (b && (isUp(d) || isFwd(d) || isBack(d) || isDown(d) || b.held(BTN.BLOCK))) return false;
+    if (act.kind === "jump") {
+      this.beginJump(env, act.dir === 9 ? 1 : act.dir === 7 ? -1 : 0);
+      return true;
+    }
+    if (act.kind === "dash" && !this.mods.noDash) {
+      this.beginDash(env, act.dir);
+      return true;
+    }
+    if (act.kind === "block" && !this.mods.noBlock) {
+      this.bufferedGuard = act.down ? "low" : "high";
+      this.vx = 0;
+      this.setNeutral(act.down ? "crouch_block" : "block");
+      return true;
+    }
+    return false;
+  }
+
+  beginDash(env, dir) {
+    const b = env.input;
+    b?.consume();
+    if (dir > 0) {
+      const speed = this.locomotionSpeed("run");
+      this.vx = this.facing * speed;
+      const windup = Math.max(0, PACE.dashFwd - (this.passiveDef?.dashFramesCut ?? 0));
+      if (windup <= 0 && env.team.runway > 0) {
+        this.setState("run");
+        this.spendRunway(env, RULES.runDrain * DT);
+      } else {
+        this.setState("dash_fwd");
+      }
+      env.emit("dash", { fighter: this.id, side: this.side, x: this.x, dir: 1 });
+      env.vfx("dust_dash", this.x, 0, { facing: this.facing, side: this.side });
+      return;
+    }
+    this.vx = -this.facing * this.locomotionSpeed("run") * 1.7;
+    this.setState("dash_back");
+    env.emit("dash", { fighter: this.id, side: this.side, x: this.x, dir: -1 });
+    this.strikeInvulnFrames = 5;
+    env.vfx("dust_dash", this.x, 0, { facing: -this.facing, side: this.side });
+  }
+
   neutral(env) {
     this.faceToward(env.opponent);
     this.airAttackUsed = false;
@@ -912,27 +979,11 @@ export class Fighter {
     }
     if (this.tryAct(env)) return;
     if (!this.mods.noDash && matchDoubleTap(b, 6, this.facing)) {
-      b.consume();
-      const speed = this.locomotionSpeed("run");
-      this.vx = this.facing * speed;
-      const windup = Math.max(0, PACE.dashFwd - (this.passiveDef?.dashFramesCut ?? 0));
-      if (windup <= 0 && env.team.runway > 0) {
-        this.setState("run");
-        this.spendRunway(env, RULES.runDrain * DT);
-      } else {
-        this.setState("dash_fwd");
-      }
-      env.emit("dash", { fighter: this.id, side: this.side, x: this.x, dir: 1 });
-      env.vfx("dust_dash", this.x, 0, { facing: this.facing, side: this.side });
+      this.beginDash(env, 1);
       return;
     }
     if (!this.mods.noDash && matchDoubleTap(b, 4, this.facing)) {
-      b.consume();
-      this.vx = -this.facing * this.locomotionSpeed("run") * 1.7;
-      this.setState("dash_back");
-      env.emit("dash", { fighter: this.id, side: this.side, x: this.x, dir: -1 });
-      this.strikeInvulnFrames = 5;
-      env.vfx("dust_dash", this.x, 0, { facing: -this.facing, side: this.side });
+      this.beginDash(env, -1);
       return;
     }
     const down = isDown(d);
@@ -1176,12 +1227,15 @@ export class Fighter {
       env.breaker(this);
       return;
     }
+    this.noteLockedInput(env);
     this.stun -= 1;
     if (this.stun <= 0) {
       this.throwInvuln = RULES.throwInvulnAfterStun;
       this.faceToward(env.opponent);
-      this.toNeutral(env);
-      if (this.isNeutral) this.neutral(env);
+      if (!this.consumeLockedAction(env)) {
+        this.toNeutral(env);
+        if (this.isNeutral) this.neutral(env);
+      }
     }
   }
 

@@ -55,16 +55,20 @@ test("the block button blocks mids; normals do no chip, specials do", () => {
   assert.ok(m2.point(1).health < 1050, "special chip lands");
 });
 
-test("holding back does not block unless the match enables back-blocking", () => {
+test("holding back blocks in a normal match, and a standing back still loses to a low", () => {
   const m = makeMatch();
   place(m, -60, 60);
   play(m, 0, [{ buttons: BTN.HK }, { frames: 24 }], { dir: back(-1), buttons: 0 });
-  assert.equal(events(m, "hit").length, 1);
+  assert.equal(events(m, "block").length, 1);
+  assert.equal(events(m, "hit").length, 0);
+  assert.equal(m.point(1).health, 1050);
+  assert.equal(m.point(1).state, "blockstun");
 
-  const m2 = makeMatch({ backBlocks: true });
+  const m2 = makeMatch();
   place(m2, -60, 60);
-  play(m2, 0, [{ buttons: BTN.HK }, { frames: 24 }], { dir: back(-1), buttons: 0 });
-  assert.equal(events(m2, "block").length, 1);
+  play(m2, 0, [{ dir: 2, buttons: BTN.LK }, { dir: 2, frames: 14 }], { dir: back(-1), buttons: 0 });
+  assert.equal(events(m2, "hit").length, 1, "standing back does not stop a low");
+  assert.equal(events(m2, "block").length, 0);
 });
 
 test("lows beat standing guard and lose to crouching guard", () => {

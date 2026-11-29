@@ -21,7 +21,7 @@ export class Match {
    * @param {Map<string, object>} [opts.atlases]
    * @param {{left:number, right:number}} [opts.bounds]
    */
-  constructor({ mode = "1v1", sides, atlases = new Map(), bounds, roundsToWin = RULES.roundsToWin, timer = null, stage = "default", emit = () => {}, seed = 7, skipIntro = false, backBlocks = false, skillArt = true, skillImages = null } = {}) {
+  constructor({ mode = "1v1", sides, atlases = new Map(), bounds, roundsToWin = RULES.roundsToWin, timer = null, stage = "default", emit = () => {}, seed = 7, skipIntro = false, backBlocks = true, skillArt = true, skillImages = null } = {}) {
     this.mode = mode;
     this.tagMode = mode === "2v2";
     this.backBlocks = backBlocks;

@@ -326,10 +326,9 @@ export function matchDoubleTap(buffer, want, facing, window = 14) {
       continue;
     }
     if (d !== want) return false;
-    if (sawNeutral) {
-      const before = buffer.at(age + 1);
-      if (!before || relDir(before.dir, facing) !== want) return true;
-    }
+    // The first press can be a walk that started before this window. A short neutral
+    // and a new tap is still a dash; the gap itself has to fit in `window`.
+    if (sawNeutral) return true;
   }
   return false;
 }

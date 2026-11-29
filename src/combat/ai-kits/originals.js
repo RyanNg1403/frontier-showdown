@@ -38,8 +38,9 @@ registerKits({
     if (seen.attacking && seen.level !== "low" && dist < 160 && cpu.chance(p.punish * 0.5)) return cast(cpu, k, "QCB+P", BTN.LP);
     if (!ownProjectile(k) && dist > 300 && cpu.chance(p.zoning * 0.8)) return cast(cpu, k, "QCF+P", dist > 460 ? BTN.HP : BTN.LP, 8);
     if (!walled && dist > 420 && cpu.chance(p.zoning * 0.4)) return cast(cpu, k, "D,N,B+P", BTN.HP, 6);
-    if (!seen.attacking && dist < 170 && cpu.chance(p.aggression * 0.5)) {
-      cpu.press(2, cpu.chance(0.5) ? BTN.HK : BTN.LK);
+    if (!seen.attacking && dist < 170 && cpu.chance(p.aggression * 0.45)) {
+      const [dir, btn] = cpu.rng.pick([[2, BTN.LK], [2, BTN.LP], [5, BTN.LP], [5, BTN.LK], [6, BTN.LP]]);
+      cpu.press(dir, btn);
       return true;
     }
     return false;

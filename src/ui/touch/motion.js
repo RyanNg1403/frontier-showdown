@@ -21,8 +21,9 @@ export function stickDir(dx, dy, radius, { dead = 0.26, upDead = 0.42 } = {}) {
   const idx = ((Math.round(angle / (Math.PI / 4)) % 8) + 8) % 8;
   const dir = SECTORS[idx];
   if (dir >= 7 && dist < upDead * radius) {
-    // Short pulls into an up sector read as the horizontal neighbour (or neutral straight up).
-    return dir === 8 ? 5 : dir === 7 ? 4 : 6;
+    // A straight flick is a hop. A short diagonal stays horizontal so a sweep does not jump.
+    if (dir === 8) return 8;
+    return dir === 7 ? 4 : 6;
   }
   return dir;
 }

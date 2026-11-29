@@ -16,7 +16,7 @@ export const DEFAULT_BINDINGS = Object.freeze({
 
 const PAD_BUTTONS = { up: [12], down: [13], left: [14], right: [15], LP: [2], HP: [3], LK: [0], HK: [1], BLOCK: [5, 7], TAG: [4], ASSIST: [6] };
 const clonePad = () => Object.fromEntries(Object.entries(PAD_BUTTONS).map(([k, v]) => [k, [...v]]));
-const DEADZONE = 0.45;
+const DEADZONE = 0.2;
 
 function cloneBindings() {
   return {
@@ -206,6 +206,8 @@ export class InputDevices {
     const b = this.bindings[player === 0 ? "p1" : "p2"];
     let x = this.#axis(b.left, b.right);
     let y = this.#axis(b.down, b.up);
+    // Keyboard opposites cancel each other. A live stick is applied after this and is not cleared.
+    if (this.isDown(b.left) && this.isDown(b.right)) x = 0;
     let buttons = 0;
     for (const name of ["LP", "HP", "LK", "HK", "BLOCK", "TAG", "ASSIST"]) {
       if (this.isDown(b[name]) || this.hasEdge(b[name])) buttons |= BTN[name];
@@ -221,11 +223,11 @@ export class InputDevices {
     for (const source of this.sources) {
       const s = source(player);
       if (!s) continue;
-      if (s.x) x = s.x;
-      if (s.y) y = s.y;
+      // A centered stick is a real reading. It clears a direction the keyboard is still holding.
+      if (Number.isFinite(s.x)) x = s.x;
+      if (Number.isFinite(s.y)) y = s.y;
       buttons |= s.buttons | 0;
     }
-    if (x !== 0 && this.isDown(b.left) && this.isDown(b.right)) x = 0;
     return { dir: dirFromAxes(Math.sign(x), Math.sign(y)), buttons };
   }
 

@@ -103,7 +103,7 @@ export const RULES = Object.freeze({
   alignmentBlockstunCut: 3,
   guardrailPush: 790,
   breakerPush: 1020,
-  noBlockAfterRun: 4,
+  noBlockAfterRun: 0,
   throwRange: 80,
   throwTechWindow: 10,
   throwDamage: 110,
