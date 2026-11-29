@@ -238,7 +238,7 @@ test("Circuit Trace against an unmarked target stops at its range", () => {
 });
 
 test("Circuit Trace Scale Up: Rabbit lands the strike 30 frames later without Chris moving", () => {
-  const m = makeMatch({ p1: [chris], p2: [sam] });
+  const m = makeMatch({ p1: [chris], p2: [sam], skillArt: false });
   place(m, -300, -110);
   m.sides[0].meter = 100;
   play(m, 0, [...bf(BTN.LK), { buttons: BTN.BLOCK }]);

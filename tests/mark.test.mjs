@@ -165,14 +165,14 @@ test("low profile: Hydrofoil Rush slides under fireballs and keeps a low body", 
     p.y = mk.y - 110;
     hold(m, 3);
   };
-  const m = makeMatch({ p1: [mark], p2: [sam] });
+  const m = makeMatch({ p1: [mark], p2: [sam], skillArt: false });
   place(m, -500, 500);
   play(m, 0, BF(BTN.HK));
   until(m, () => m.point(0).moveFrame >= 10, 20);
   assert.ok(m.point(0).hurtboxes().every((b) => b.y >= -64), "body is under 64 px during the glide");
   shoot(m);
   assert.equal(events(m, "hit").length, 0, "the fireball passes over the hydrofoil");
-  const control = makeMatch({ p1: [mark], p2: [sam] });
+  const control = makeMatch({ p1: [mark], p2: [sam], skillArt: false });
   place(control, -500, 500);
   shoot(control);
   assert.equal(events(control, "hit").length, 1, "the same fireball hits a standing Mark");

@@ -191,7 +191,7 @@ test("ASL Safeguard counters a high attack and raises the ASL level", () => {
 });
 
 test("ASL Safeguard loses to lows", () => {
-  const m = makeMatch();
+  const m = makeMatch({ skillArt: false });
   place(m, -60, 60);
   play(m, 1, [{ dir: 2 }, { dir: 3 }, { dir: 6, buttons: BTN.LP }]);
   play(m, 0, [{ dir: 2, buttons: BTN.LK }, { dir: 2, frames: 14 }]);

@@ -100,7 +100,7 @@ test("echo: Self-Play HK appears behind the opponent and repeats normals 20 fram
 });
 
 test("echo: LK places it beside Demis; destroying it stuns him for 30 frames; it expires", () => {
-  const m = makeMatch({ p1: [demis], p2: [sam] });
+  const m = makeMatch({ p1: [demis], p2: [sam], skillArt: false });
   place(m, -200, 100);
   const d = m.point(0);
   special(m, 0, "D,B+K", BTN.LK);
@@ -262,7 +262,7 @@ test("teleport strike: with a bar, Straight Shot works in the air as its Scale U
 // ---------------------------------------------------------------- prescient counter (What Did Ilya See?)
 
 test("prescient counter: a low strike into What Did Ilya See? is countered from behind", () => {
-  const m = makeMatch({ p1: [ilya], p2: [sam] });
+  const m = makeMatch({ p1: [ilya], p2: [sam], skillArt: false });
   place(m, -60, 60);
   special(m, 0, "D,B+K", BTN.LK);
   assert.equal(m.point(0).move.id, "ilya_saw");
@@ -275,7 +275,7 @@ test("prescient counter: a low strike into What Did Ilya See? is countered from 
 });
 
 test("prescient counter: shows a vision over the opponent; throws beat it", () => {
-  const m = makeMatch({ p1: [ilya], p2: [sam] });
+  const m = makeMatch({ p1: [ilya], p2: [sam], skillArt: false });
   place(m, -300, 300);
   special(m, 1, "QCF+P", BTN.LP);
   hold(m, 50);
@@ -286,7 +286,7 @@ test("prescient counter: shows a vision over the opponent; throws beat it", () =
   assert.equal(vision.fighter, "sam");
   assert.equal(vision.text, "Prompt Burst", "predicts the opponent's last special");
 
-  const t = makeMatch({ p1: [ilya], p2: [sam] });
+  const t = makeMatch({ p1: [ilya], p2: [sam], skillArt: false });
   place(t, -40, 40);
   special(t, 0, "D,B+K", BTN.LK);
   play(t, 1, [{ buttons: BTN.LP | BTN.LK, frames: 2 }, { frames: 30 }]);
@@ -410,7 +410,7 @@ test("air-only special: Scale Up Le Chonk Drop sends a low shockwave on landing"
 // ---------------------------------------------------------------- command grab, wall bounce, throws
 
 test("command grab: Hand-Delivered DGX is unblockable and untechable; HP reaches farther", () => {
-  const m = makeMatch({ p1: [jensen], p2: [sam] });
+  const m = makeMatch({ p1: [jensen], p2: [sam], skillArt: false });
   place(m, -40, 40);
   hold(m, 4, N, GUARD);
   special(m, 0, "HCB,F+P", BTN.LP, GUARD);
@@ -420,12 +420,12 @@ test("command grab: Hand-Delivered DGX is unblockable and untechable; HP reaches
   assert.equal(events(m, "tech").length, 0);
   assert.equal(hitsOf(m, "dgx_delivery")[0].damage, 170);
 
-  const far = makeMatch({ p1: [jensen], p2: [sam] });
+  const far = makeMatch({ p1: [jensen], p2: [sam], skillArt: false });
   place(far, -50, 52);
   special(far, 0, "HCB,F+P", BTN.LP);
   hold(far, 20);
   assert.equal(events(far, "throw").length, 0, "LP whiffs at 100 px");
-  const hp = makeMatch({ p1: [jensen], p2: [sam] });
+  const hp = makeMatch({ p1: [jensen], p2: [sam], skillArt: false });
   place(hp, -50, 52);
   special(hp, 0, "HCB,F+P", BTN.HP);
   hold(hp, 20);

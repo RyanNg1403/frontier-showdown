@@ -46,7 +46,7 @@ export const DEFAULT_SETTINGS = {
   version: 2,
   controls: DEFAULT_BINDINGS,
   audio: { master: 0.8, music: 0.6, sfx: 0.8, announcer: 0.9 },
-  gameplay: { difficulty: "normal", roundTime: 99, roundsToWin: 2, improvedSkillArt: false, showHitboxes: false },
+  gameplay: { difficulty: "normal", roundTime: 99, roundsToWin: 2, improvedSkillArt: true, showHitboxes: false },
   accessibility: { reduceMotion: false, reduceFlashes: false, screenShake: true },
   // `layout` holds drag offsets for the stick and the button cluster as fractions of the viewport.
   touch: {
