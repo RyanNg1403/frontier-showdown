@@ -52,7 +52,7 @@ export default defineCharacter({
     hairStyle: "shoulder",
     shoes: "#f2f2f2",
   },
-  stats: { health: 960, walkSpeed: 190, runSpeed: 440, jump: 200, weight: 0.9, height: 185 },
+  stats: { health: 960, walkSpeed: 190, runSpeed: 440, jump: 200, weight: 0.9, height: 199 },
   normals: {
     lp: {
       name: "Photo Tile Palm", startup: 6, active: 2, recovery: 11, damage: 22, hitstun: 16, blockstun: 13,
