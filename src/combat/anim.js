@@ -56,9 +56,8 @@ export function attackFrameIndex(animDef, move, moveFrame) {
   const startupFrames = Math.max(1, (move.startup || 1) - 1);
   if (hitEvent && hitEvent.frame > 0 && hitEvent.frame < n) {
     const k = hitEvent.frame;
-    // A light is already in the contact drawing on the press frame. The hitbox
-    // still waits for `startup`; only the pose leads, so the jab is not an idle cell.
-    if (move.kind === "light" && f < startupFrames) return k;
+    // The contact cell and the hitbox start together. Startup draws the wind-up,
+    // including a light, so the limb is not extended while nothing can hit.
     if (f < startupFrames) return Math.min(k - 1, Math.floor((f / startupFrames) * k));
     // Hold the contact drawing for the active window, then play recovery out
     // to the last cell. The move leaves on the frame `total` is reached, so the

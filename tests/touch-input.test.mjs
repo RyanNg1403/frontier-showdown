@@ -39,8 +39,9 @@ test("stick sectors map to all eight directions", () => {
   assert.equal(stickDir(-R, R, R), 1);
   assert.equal(stickDir(R, -R, R), 9);
   assert.equal(stickDir(-R, -R, R), 7);
-  // A short pull upward stays on the ground; horizontal stays horizontal.
-  assert.equal(stickDir(0, -0.3 * R, R), 5);
+  // A short straight flick is up. A short diagonal stays horizontal so a sweep does not jump.
+  assert.equal(stickDir(0, -0.3 * R, R), 8);
+  assert.equal(stickDir(0, -30, 80), 8);
   assert.equal(stickDir(0.25 * R, -0.25 * R, R), 6);
   for (let d = 1; d <= 9; d++) assert.equal(dirFromAxes(...dirAxes(d)), d);
 });

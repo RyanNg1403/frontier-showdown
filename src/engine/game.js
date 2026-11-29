@@ -281,7 +281,7 @@ export async function createGame({ canvas, uiRoot, modules: preloaded = null, ma
       bounds: stage.bounds,
       roundsToWin: config.roundsToWin ?? 2,
       timer: config.timer ?? null,
-      backBlocks: Boolean(config.backBlocks),
+      backBlocks: config.backBlocks !== false,
       atlases: new Map(ids.map((id) => [id, atlasMap.get(id)]).filter(([, a]) => a)),
       emit: onMatchEvent,
       seed: (Date.now() & 0xffff) | 1,

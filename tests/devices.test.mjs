@@ -103,6 +103,27 @@ test("a gamepad button seen only between two polls still fires, and a held butto
   assert.equal(dev.read(0).buttons & BTN.LP, BTN.LP, "holding it does not wait an extra sample");
 });
 
+test("a stick tilt of 0.30 is a direction, and A+D does not cancel that stick", () => {
+  const win = fakeWindow();
+  const dev = new InputDevices(win);
+  const pad = { connected: true, buttons: [], axes: [-0.3, 0] };
+  dev.pads = () => [pad];
+  assert.equal(dev.read(0).dir, 4, "0.30 is outside the deadzone");
+  pad.axes = [1, 0];
+  win.key("keydown", "KeyA");
+  win.key("keydown", "KeyD");
+  assert.equal(dev.read(0).dir, 6, "the stick stays right while A and D are both held");
+});
+
+test("a centered touch stick clears a keyboard direction", () => {
+  const win = fakeWindow();
+  const dev = new InputDevices(win);
+  win.key("keydown", "KeyD");
+  assert.equal(dev.read(0).dir, 6);
+  dev.addSource(() => ({ x: 0, y: 0, buttons: 0 }));
+  assert.equal(dev.read(0).dir, 5);
+});
+
 test("bindings are editable at runtime", () => {
   const win = fakeWindow();
   const dev = new InputDevices(win);

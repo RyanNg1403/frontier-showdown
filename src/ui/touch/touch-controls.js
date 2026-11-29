@@ -21,7 +21,7 @@ const BUTTONS = [
   { id: "BLOCK", label: "Block", mask: BTN.BLOCK, kind: "block", x: -3.76, y: -0.78, r: 0.47 },
   { id: "THROW", label: "Throw", mask: BTN.LP | BTN.LK, kind: "throw", x: -3.62, y: -1.92, r: 0.38 },
   { id: "TAG", label: "Tag", mask: BTN.TAG, kind: "tag", x: -0.42, y: -2.86, r: 0.4, only: "tag" },
-  { id: "SP", label: "SP", mask: 0, kind: "special", x: -2.05, y: -3.12, r: 0.44, only: "simple" },
+  { id: "SP", label: "SP", mask: 0, kind: "special", x: -2.05, y: -3.12, r: 0.44 },
 ];
 const ATTACK_MASK = BTN.LP | BTN.HP | BTN.LK | BTN.HK;
 const MIN_RADIUS = 22;
@@ -286,7 +286,7 @@ export function createTouchControls(ui) {
   }
 
   function updateSimpleLabel(set) {
-    if (!S.get().touch.simple || !fight) return;
+    if (!fight) return;
     const name = simpleFor(set)?.move?.name || "";
     if (name !== set.simpleName) {
       set.simpleName = name;

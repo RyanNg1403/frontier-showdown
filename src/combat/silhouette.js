@@ -130,12 +130,6 @@ function area(box) {
   return Math.max(0, box.w) * Math.max(0, box.h);
 }
 
-function areaOf(list) {
-  let n = 0;
-  for (const b of list) n += area(b);
-  return n;
-}
-
 export function intersectionArea(a, b) {
   const x1 = Math.max(a.x, b.x);
   const y1 = Math.max(a.y, b.y);
@@ -259,110 +253,113 @@ function copyBox(b) {
   return { x: b.x, y: b.y, w: b.w, h: b.h };
 }
 
-function clipBox(box, limit) {
-  const x1 = Math.max(box.x, limit.x);
-  const y1 = Math.max(box.y, limit.y);
-  const x2 = Math.min(box.x + box.w, limit.x + limit.w);
-  const y2 = Math.min(box.y + box.h, limit.y + limit.h);
-  if (x2 - x1 < 8 || y2 - y1 < 8) return null;
-  return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+function forwardEdge(spans, forward) {
+  let edge = forward ? -Infinity : Infinity;
+  for (const s of spans) edge = forward ? Math.max(edge, s.x + s.w) : Math.min(edge, s.x);
+  return edge;
 }
 
-function expand(box, pad) {
-  return { x: box.x - pad, y: box.y - pad, w: box.w + pad * 2, h: box.h + pad * 2 };
-}
-
-/** Parts of the sprite that stick out of the reference pose, on the side the attack aims at. */
-function protrusions(spans, ref, forward) {
-  if (!ref) return [];
-  const edge = forward ? ref.x + ref.w : ref.x;
-  const bits = [];
-  for (const s of spans) {
-    if (forward) {
-      const x = Math.max(s.x, edge - 6);
-      const right = s.x + s.w;
-      if (right > edge + 2 && right - x >= 6) bits.push({ x, y: s.y, w: right - x, h: s.h });
-    } else {
-      const left = s.x;
-      const x1 = Math.min(s.x + s.w, edge + 6);
-      if (left < edge - 2 && x1 - left >= 6) bits.push({ x: left, y: s.y, w: x1 - left, h: s.h });
-    }
+/** Pull the front edge back to the art. The box grows toward the body, not past the limb. */
+function clipFront(box, edge, forward, pad) {
+  if (forward) {
+    const right = edge + pad;
+    if (right - box.x < 8) return null;
+    return { x: box.x, y: box.y, w: right - box.x, h: box.h };
   }
-  return bits;
-}
-
-/** Lengthen a box so it reaches the opaque tip inside its vertical band. */
-function extendToTip(box, spans, forward) {
-  const band = { x: -8000, y: box.y, w: 16000, h: box.h };
-  let tip = forward ? -Infinity : Infinity;
-  let any = false;
-  for (const s of spans) {
-    if (intersectionArea(s, band) <= 0) continue;
-    any = true;
-    tip = forward ? Math.max(tip, s.x + s.w) : Math.min(tip, s.x);
-  }
-  if (!any) return box;
-  if (forward && tip > box.x + box.w + 6) return { ...box, w: tip + 3 - box.x };
-  if (!forward && tip < box.x - 6) {
-    const x = tip - 3;
-    return { ...box, x, w: box.x + box.w - x };
-  }
-  return box;
+  const left = edge - pad;
+  const right = box.x + box.w;
+  if (right - left < 8) return null;
+  return { x: left, y: box.y, w: right - left, h: box.h };
 }
 
 /**
- * Keep an authored attack box that already covers the striking limb.
- * Clip empty overhang, or move the box onto the limb when it misses the art.
- * The returned box is a new object; the move's own hitbox is never mutated.
+ * Keep an authored attack box that already covers the striking tip and does not
+ * stick into empty air. Otherwise the box is moved so its front edge is the tip
+ * of the limb and it grows back toward the body. The move's own hitbox is never mutated.
  */
 export function alignAttackBox(authored, spans, ref) {
   if (!authored || !spans?.length) return authored ? copyBox(authored) : null;
   const sprite = unionBox(spans);
   if (!sprite) return copyBox(authored);
-  const aim = authored.x + authored.w * 0.5;
-  let forward = aim >= 0;
-  let bits = protrusions(spans, ref, forward);
-  const other = protrusions(spans, ref, !forward);
-  if (areaOf(other) > areaOf(bits) + 40) {
-    bits = other;
-    forward = !forward;
+  const forward = authored.x + authored.w * 0.5 >= 0;
+  const edge = forwardEdge(spans, forward);
+  if (!Number.isFinite(edge)) return copyBox(authored);
+  const slack = 8;
+  const tips = [];
+  for (const s of spans) {
+    if (forward) {
+      const x = Math.max(s.x, edge - slack);
+      const right = s.x + s.w;
+      if (right >= edge - 1 && right - x >= 1) tips.push({ x, y: s.y, w: right - x, h: s.h });
+    } else {
+      const left = s.x;
+      const x1 = Math.min(s.x + s.w, edge + slack);
+      if (left <= edge + 1 && x1 - left >= 1) tips.push({ x: left, y: s.y, w: x1 - left, h: s.h });
+    }
   }
-  const band = { x: -8000, y: authored.y - authored.h * 0.45, w: 16000, h: authored.h * 1.9 };
-  const inBand = bits.filter((s) => intersectionArea(s, band) > 0);
-  const limbBits = areaOf(inBand) >= 48 ? inBand : bits;
-  const limb = unionBox(limbBits.length ? limbBits : spans.filter((s) => intersectionArea(s, band) > 0)) || sprite;
-  const limbInside = area(limb) > 0 ? intersectionArea(authored, limb) / area(limb) : 0;
-  const onSprite = intersectionArea(authored, sprite) / area(authored);
-  const limit = expand(sprite, 12);
-  // A torso-sized box that already sits on the sprite should not collapse
-  // onto a tiny protrusion. That was Stargate Rush's speck beside the chest.
-  const kept = clipBox(authored, limit);
-  if (onSprite >= 0.5 && kept && area(limb) < area(authored) * 0.35 && area(kept) / area(authored) >= 0.45) {
-    return roundBox(kept);
-  }
-  const reached = extendToTip(authored, spans, forward);
-  const clipped = clipBox(reached, limit);
-  const overhang = clipped ? 1 - area(clipped) / area(reached) : 1;
-  if (limbInside >= 0.55 && onSprite >= 0.28 && overhang <= 0.08) return roundBox(reached);
-  if (limbInside >= 0.55 && onSprite >= 0.28 && clipped) return roundBox(clipped);
+  const tip = unionBox(tips.length ? tips : spans);
+  if (!tip) return copyBox(authored);
+  const tipCover = area(tip) > 0 ? intersectionArea(authored, tip) / area(tip) : 0;
+  const front = forward ? authored.x + authored.w : authored.x;
+  const empty = forward ? front - edge : edge - front;
+  const short = forward ? edge - front : front - edge;
+  // A box already on the tip, with only a little air in front, stays as authored.
+  if (tipCover >= 0.7 && empty <= 12 && short <= 4) return copyBox(authored);
 
-  let box = unionBox(limbBits.length ? limbBits : [limb]);
-  if (!box) return clipped ? roundBox(clipped) : copyBox(authored);
-  const maxW = Math.max(28, authored.w * 1.3);
-  const maxH = Math.max(16, authored.h * 1.5);
-  if (box.w > maxW) {
-    box = forward ? { ...box, x: box.x + box.w - maxW, w: maxW } : { ...box, w: maxW };
+  // Covers the tip, but the front is empty air past the limb. Clip to the art.
+  if (tipCover >= 0.55) {
+    const clipped = clipFront(authored, edge, forward, 2);
+    if (clipped && intersectionArea(clipped, tip) / area(tip) >= 0.5) return roundBox(clipped);
   }
-  if (box.h > maxH) {
-    const mid = authored.y + authored.h / 2;
-    const half = maxH / 2;
-    const cy = Math.max(box.y + half, Math.min(box.y + box.h - half, mid));
-    box = { ...box, y: cy - half, h: maxH };
+
+  // Sit on the limb that sticks out past the body. A full authored width reaches
+  // back onto the hip, so the foot looks like it is outside a short torso bar.
+  const pad = 3;
+  // The stroke sits on the last opaque pixels, so the shoe reads as outside the box.
+  // Carry the front past the tip until the whole foot is inside.
+  const frontPad = 28;
+  const limb = limbPastBody(spans, ref, forward, tip);
+  const box = { x: limb.x, y: limb.y, w: limb.w, h: limb.h };
+  if (forward) {
+    const right = edge + frontPad;
+    const back = Math.min(box.x, tip.x - pad);
+    box.x = back;
+    box.w = right - back;
+  } else {
+    const left = edge - frontPad;
+    const far = Math.max(box.x + box.w, tip.x + tip.w + pad);
+    box.x = left;
+    box.w = far - left;
   }
-  box = { x: box.x - 3, y: box.y - 3, w: box.w + 6, h: box.h + 6 };
-  const fitted = clipBox(box, limit);
-  if (!fitted) return clipped ? roundBox(clipped) : copyBox(authored);
-  return roundBox(fitted);
+  box.y -= pad;
+  box.h += pad * 2;
+  if (area(tip) > 0 && intersectionArea(box, tip) / area(tip) >= 0.5) return roundBox(box);
+  return roundBox({ x: tip.x - pad, y: tip.y - pad, w: Math.max(8, tip.w + pad * 2), h: Math.max(8, tip.h + pad * 2) });
+}
+
+/** Spans of the striking limb in front of the reference body, around the tip. */
+function limbPastBody(spans, ref, forward, tip) {
+  const y0 = tip.y - 8;
+  const y1 = tip.y + tip.h + 8;
+  const front = ref && ref.w > 0 ? (forward ? ref.x + ref.w : ref.x) : null;
+  const bits = [];
+  for (const s of spans) {
+    if (s.y + s.h < y0 || s.y > y1) continue;
+    if (front == null) {
+      bits.push(s);
+      continue;
+    }
+    if (forward) {
+      const x = Math.max(s.x, front - 12);
+      const right = s.x + s.w;
+      if (right - x >= 4 && right > front - 4) bits.push({ x, y: s.y, w: right - x, h: s.h });
+    } else {
+      const left = s.x;
+      const x1 = Math.min(s.x + s.w, front + 12);
+      if (x1 - left >= 4 && left < front + 4) bits.push({ x: left, y: s.y, w: x1 - left, h: s.h });
+    }
+  }
+  return unionBox(bits.length ? bits : [tip]) || tip;
 }
 
 /**

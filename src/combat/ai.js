@@ -52,6 +52,37 @@ export class CpuController {
     this.cooldown = 0;
     this.lastComboBreakCheck = 0;
     this.techChecked = false;
+    this.attackLock = 0;
+    this.banMove = null;
+    this.swing = null;
+  }
+
+  /** Easy difficulty should not chain the same long normal for the whole round. */
+  watchMove(self) {
+    if (self.state === "attack" && self.move && !self.move.projectile && !self.move.parry && !self.move.barrier) {
+      this.swing = self.move.id;
+      this.swingTotal = self.move.total || 1;
+      return;
+    }
+    if (!this.swing) return;
+    if (!(self.isNeutral || self.state === "run" || self.state === "walk_fwd" || self.state === "walk_back" || self.state === "crouch")) return;
+    if (this.difficulty === "easy") {
+      this.banMove = this.swing;
+      this.attackLock = Math.max(this.attackLock, this.swingTotal >= 30 ? 28 : 10);
+    }
+    this.swing = null;
+  }
+
+  /** Button plus direction, as the normal id the fighter would start. */
+  normalId(dir, buttons) {
+    let key = null;
+    if (buttons & BTN.LP) key = "lp";
+    else if (buttons & BTN.HP) key = "hp";
+    else if (buttons & BTN.LK) key = "lk";
+    else if (buttons & BTN.HK) key = "hk";
+    if (!key) return null;
+    if (dir === 1 || dir === 2 || dir === 3) return `c_${key}`;
+    return key;
   }
 
   push(steps) {
@@ -76,6 +107,10 @@ export class CpuController {
   }
 
   press(dir, buttons) {
+    if (this.difficulty === "easy" && this.normalId(dir, buttons) === this.banMove) {
+      const alts = [BTN.LP, BTN.LK, BTN.HP, BTN.HK].filter((bit) => this.normalId(dir, bit) !== this.banMove);
+      if (alts.length) buttons = alts[Math.floor(this.rng.next() * alts.length)];
+    }
     this.push([{ dir, buttons, frames: 2 }, { dir: 5, frames: 1 }]);
   }
 
@@ -101,6 +136,7 @@ export class CpuController {
   think(match, side) {
     const self = match.point(side);
     const team = match.sides[side];
+    this.watchMove(self);
     this.p = profileFor(this.difficulty, self.def);
     const seen = this.perceive(match, side);
     if (this.queue[0]?.interruptible && (self.isNeutral || self.state === "run") && this.incomingProjectile(match, side, self, 320)) {
@@ -183,6 +219,16 @@ export class CpuController {
       return;
     }
     if (!self.isNeutral && self.state !== "run") return;
+
+    if (this.difficulty === "easy" && this.attackLock > 0) {
+      this.attackLock -= 1;
+      if (seen.attacking && dist < 260) {
+        this.guard(this.rng.int(8, 14), seen.level === "low" && this.chance(p.lowRead));
+        return;
+      }
+      this.hold(dist > 240 ? 6 : 4, this.rng.int(6, 12));
+      return;
+    }
 
     if (match.tagMode && this.tagLogic(match, side, self, team, dist)) return;
 
@@ -367,7 +413,12 @@ export class CpuController {
     const route = this.rng.pick(routes);
     const executed = this.chance(p.combo) ? route : route.slice(0, 1);
     for (const [dir, btn] of executed) {
-      this.push([{ dir, buttons: btn, frames: 2 }, { dir, frames: this.rng.int(5, 8) }]);
+      let buttons = btn;
+      if (this.difficulty === "easy" && this.normalId(dir, buttons) === this.banMove) {
+        const alts = [BTN.LP, BTN.LK, BTN.HP, BTN.HK].filter((bit) => this.normalId(dir, bit) !== this.banMove);
+        if (alts.length) buttons = alts[Math.floor(this.rng.next() * alts.length)];
+      }
+      this.push([{ dir, buttons, frames: 2 }, { dir, frames: this.rng.int(5, 8) }]);
     }
 
   }
