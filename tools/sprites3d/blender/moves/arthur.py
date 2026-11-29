@@ -28,9 +28,9 @@ FD = {
 }
 
 PROPS = {
-    "scarf": {"always": 1, "ribbon": {"bone": "neck_01", "anchor": (0.0, 0.03, 0.06), "length": 0.95, "width": 0.07,
-                         "segments": 16, "colors": ["#1f4fa3", "#f2f2f2", "#d23a3a"], "dir": (0.0, 1.0, -0.15),
-                         "wind": 0.07},
+    "scarf": {"always": 1, "ribbon": {"bone": "neck_01", "anchor": (0.0, 0.02, 0.02), "length": 0.7, "width": 0.08,
+                         "radius": 0.085, "segments": 16, "colors": ["#1f4fa3", "#f2f2f2", "#d23a3a"],
+                         "dir": (0.0, 0.6, -0.55), "wind": 0.025},
               "part": "torso"},
     "collar": {"always": 1, "parts": [("torus", {"R": 0.07, "r": 0.022, "color": "#1f4fa3"})],
                "attach": "neck_01", "offset": (0.0, 0.03, 0.0), "rot": (90, 0, 0), "part": "torso"},

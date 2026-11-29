@@ -6,7 +6,7 @@
     "walk": 200,
     "run": 460
   },
-  "view_yaw": 20,
+  "view_yaw": 80,
   "body": {
     "gender": 1.0,
     "age": 0.631,
@@ -75,38 +75,40 @@
     }
   ],
   "head": {
-    "by_anim": {"intro": "threequarter"},
+    "by_anim": {
+      "intro": "threequarter"
+    },
     "image": "heads/mark_tq.png",
-    "heads_tall": 7.2,
-    "colors": 18,
+    "heads_tall": 5.6,
+    "colors": 48,
     "views": {
       "threequarter": {
         "image": "heads/mark_tq.png",
         "source_height": 1024,
-        "crown": 102,
-        "chin": 728,
-        "neck_cut": 830
+        "crown": 80,
+        "chin": 680,
+        "neck_cut": 680
       },
       "profile": {
         "image": "heads/mark_profile.png",
         "source_height": 1024,
-        "crown": 118,
-        "chin": 744,
-        "neck_cut": 846
+        "crown": 80,
+        "chin": 680,
+        "neck_cut": 680
       },
       "hurt": {
         "image": "heads/mark_hurt.png",
         "source_height": 1024,
-        "crown": 112,
-        "chin": 738,
-        "neck_cut": 840
+        "crown": 80,
+        "chin": 680,
+        "neck_cut": 680
       },
       "shout": {
         "image": "heads/mark_shout.png",
         "source_height": 1024,
-        "crown": 116,
-        "chin": 742,
-        "neck_cut": 844
+        "crown": 80,
+        "chin": 680,
+        "neck_cut": 680
       }
     },
     "source": "tools/sprites3d/heads (PR #12): photo-referenced heads, rows from heads.json"

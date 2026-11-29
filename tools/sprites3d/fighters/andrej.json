@@ -6,7 +6,7 @@
     "walk": 215,
     "run": 480
   },
-  "view_yaw": 20,
+  "view_yaw": 80,
   "body": {
     "gender": 1.0,
     "age": 0.615,
@@ -62,39 +62,40 @@
   ],
   "head": {
     "image": "heads/andrej_tq.png",
-    "heads_tall": 7.2,
-    "colors": 18,
+    "heads_tall": 5.6,
+    "colors": 48,
     "views": {
       "threequarter": {
         "image": "heads/andrej_tq.png",
         "source_height": 1024,
-        "crown": 102,
-        "chin": 728,
-        "neck_cut": 830
+        "crown": 80,
+        "chin": 682,
+        "neck_cut": 682
       },
       "profile": {
         "image": "heads/andrej_profile.png",
         "source_height": 1024,
-        "crown": 106,
-        "chin": 732,
-        "neck_cut": 834
+        "crown": 80,
+        "chin": 682,
+        "neck_cut": 682
       },
       "hurt": {
         "image": "heads/andrej_hurt.png",
         "source_height": 1024,
-        "crown": 102,
-        "chin": 728,
-        "neck_cut": 830
+        "crown": 80,
+        "chin": 682,
+        "neck_cut": 682
       },
       "shout": {
         "image": "heads/andrej_shout.png",
         "source_height": 1024,
-        "crown": 106,
-        "chin": 732,
-        "neck_cut": 834
+        "crown": 80,
+        "chin": 682,
+        "neck_cut": 682
       }
     },
-    "source": "tools/sprites3d/heads (PR #12): photo-referenced heads, rows from heads.json"
+    "source": "tools/sprites3d/heads (PR #12): photo-referenced heads, rows from heads.json",
+    "top_bias": -1
   },
   "likeness": "Untucked dusty-pink button-down, dark jeans, grey sneakers; lean, slightly lanky, long arms.",
   "props": {

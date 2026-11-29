@@ -122,15 +122,38 @@ def _build_ribbon(name, spec, rig, phase):
     side = Vector((1, 0, 0))
     up = trail.cross(side).normalized()
     up = up if up.z >= 0 else -up
-    amp, length, width = r.get("wind", 0.07), r.get("length", 0.9), r.get("width", 0.07)
+    amp, length, width = r.get("wind", 0.028), r.get("length", 0.72), r.get("width", 0.075)
     obj = _new_object(name, spec.get("part"))
     bm = bmesh.new()
     idx = [_material(obj, c, 0.8) for c in r["colors"]]
+    # A band around the neck, so the tail always starts on the neck instead of waving off it.
+    axis = (b.matrix_local.to_3x3() @ Vector((0.0, 1.0, 0.0))).normalized()
+    radial = Vector((1.0, 0.0, 0.0))
+    radial = radial - axis * radial.dot(axis)
+    if radial.length < 1e-4:
+        radial = Vector((0.0, 0.0, 1.0))
+    radial.normalize()
+    around = axis.cross(radial).normalized()
+    radius = r.get("radius", 0.082)
+    ring_a, ring_b = [], []
+    steps = 14
+    for i in range(steps):
+        ang = 2 * math.pi * i / steps
+        c = p0 + radial * (radius * math.cos(ang)) + around * (radius * 0.75 * math.sin(ang))
+        ring_a.append(bm.verts.new(c - axis * (width * 0.45)))
+        ring_b.append(bm.verts.new(c + axis * (width * 0.45)))
+    for i in range(steps):
+        j = (i + 1) % steps
+        face = bm.faces.new((ring_a[i], ring_a[j], ring_b[j], ring_b[i]))
+        face.material_index = idx[(i * len(idx)) // steps]
     rows = []
     for i in range(n + 1):
         t = i / n
-        c = p0 + trail * (length * t) + up * (amp * t * math.sin(2 * math.pi * (1.6 * t - phase)))
-        c += side * (amp * 0.4 * t * math.cos(2 * math.pi * (1.1 * t - phase)))
+        # The first third is glued to the neck band. Only the free end flutters, and it droops.
+        flutter = 0.0 if t < 0.34 else ((t - 0.34) / 0.66) ** 2
+        c = p0 + trail * (length * t)
+        c += up * (amp * flutter * math.sin(2 * math.pi * (1.6 * t - phase)) - 0.04 * t)
+        c += side * (amp * 0.35 * flutter * math.cos(2 * math.pi * (1.1 * t - phase)))
         wv = (up * 0.85 + side * 0.5).normalized() * (width / 2)
         rows.append((bm.verts.new(c - wv), bm.verts.new(c + wv)))
     for i in range(n):

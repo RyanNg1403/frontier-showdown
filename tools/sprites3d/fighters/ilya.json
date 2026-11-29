@@ -6,7 +6,7 @@
     "walk": 185,
     "run": 440
   },
-  "view_yaw": 20,
+  "view_yaw": 80,
   "body": {
     "gender": 1.0,
     "age": 0.608,
@@ -75,39 +75,40 @@
   ],
   "head": {
     "image": "heads/ilya_tq.png",
-    "heads_tall": 7.2,
-    "colors": 18,
+    "heads_tall": 5.6,
+    "colors": 48,
     "views": {
       "threequarter": {
         "image": "heads/ilya_tq.png",
         "source_height": 1024,
-        "crown": 102,
-        "chin": 728,
-        "neck_cut": 830
+        "crown": 80,
+        "chin": 682,
+        "neck_cut": 682
       },
       "profile": {
         "image": "heads/ilya_profile.png",
         "source_height": 1024,
-        "crown": 108,
-        "chin": 734,
-        "neck_cut": 836
+        "crown": 80,
+        "chin": 682,
+        "neck_cut": 682
       },
       "hurt": {
         "image": "heads/ilya_hurt.png",
         "source_height": 1024,
-        "crown": 114,
-        "chin": 740,
-        "neck_cut": 842
+        "crown": 80,
+        "chin": 682,
+        "neck_cut": 682
       },
       "shout": {
         "image": "heads/ilya_shout.png",
         "source_height": 1024,
-        "crown": 118,
-        "chin": 744,
-        "neck_cut": 846
+        "crown": 80,
+        "chin": 682,
+        "neck_cut": 682
       }
     },
-    "source": "tools/sprites3d/heads (PR #12): photo-referenced heads, rows from heads.json"
+    "source": "tools/sprites3d/heads (PR #12): photo-referenced heads, rows from heads.json",
+    "top_bias": -2
   },
   "likeness": "Charcoal suit jacket over a white open-collar shirt, dark trousers; slim with narrow shoulders."
 }
