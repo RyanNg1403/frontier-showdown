@@ -153,7 +153,49 @@ test("sheet frames walk wind-up, then travel, then recovery", async () => {
 
 test("settings default turns improved skill art on", async () => {
   const { DEFAULT_SETTINGS } = await import("../src/ui/core/settings.js");
+  assert.equal(DEFAULT_SETTINGS.version, 3);
   assert.equal(DEFAULT_SETTINGS.gameplay.improvedSkillArt, true);
+});
+
+test("a saved version 2 turns skill art on once, and a later off stays off", async () => {
+  const { createSettings } = await import("../src/ui/core/settings.js");
+  const KEY = "frontier-showdown.settings.v1";
+  const bag = new Map();
+  const previous = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (bag.has(k) ? bag.get(k) : null),
+    setItem: (k, v) => bag.set(k, String(v)),
+    removeItem: (k) => bag.delete(k),
+  };
+  try {
+    const fresh = createSettings();
+    assert.equal(fresh.get().version, 3);
+    assert.equal(fresh.get().gameplay.improvedSkillArt, true);
+    assert.equal(bag.has(KEY), false);
+
+    bag.set(KEY, JSON.stringify({
+      version: 2,
+      audio: { master: 0.2 },
+      gameplay: { difficulty: "hard", improvedSkillArt: false },
+    }));
+    const upgraded = createSettings();
+    assert.equal(upgraded.get().version, 3);
+    assert.equal(upgraded.get().gameplay.improvedSkillArt, true);
+    assert.equal(upgraded.get().gameplay.difficulty, "hard");
+    assert.equal(upgraded.get().audio.master, 0.2);
+    const saved = JSON.parse(bag.get(KEY));
+    assert.equal(saved.version, 3);
+    assert.equal(saved.gameplay.improvedSkillArt, true);
+
+    upgraded.set("gameplay.improvedSkillArt", false);
+    const again = createSettings();
+    assert.equal(again.get().version, 3);
+    assert.equal(again.get().gameplay.improvedSkillArt, false);
+    assert.equal(again.get().audio.master, 0.2);
+  } finally {
+    if (previous === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = previous;
+  }
 });
 
 test("effects stay about one fighter from the body", async () => {
