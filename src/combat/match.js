@@ -507,7 +507,8 @@ export class Match {
     };
     this.barriers.push(w);
     this.emit("barrier", { fighter: owner.id, side: owner.side, x: w.x });
-    this.vfx(b.vfx, w.x, -w.h / 2, { facing: owner.facing, side: owner.side, height: w.h });
+    // Improved skill art draws its own panel. The generic pillar is a white flash on top of it.
+    if (!owner.skillArt) this.vfx(b.vfx, w.x, -w.h / 2, { facing: owner.facing, side: owner.side, height: w.h });
     if (b.pulse) {
       const box = this.barrierBox(w);
       for (const d of this.fighters) {

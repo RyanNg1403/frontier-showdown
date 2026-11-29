@@ -151,6 +151,54 @@ test("effects stay about one fighter from the body", async () => {
   }
 });
 
+test("send me location stays standing and the pin is the effect", () => {
+  const clip = skillClip("mark", "send_me_location");
+  assert.equal(clip.body, "heavy_punch");
+  const pose = skillDrawPose({
+    skillArt: true,
+    state: "attack",
+    hidden: false,
+    id: "mark",
+    moveFrame: 8,
+    move: { id: "send_me_location", anim: "special_1", startup: 6, active: 2, recovery: 28 },
+  });
+  assert.equal(pose.anim, "heavy_punch");
+});
+
+test("travel frames stay colored instead of a white flash", async () => {
+  const { fileURLToPath } = await import("node:url");
+  const sharp = (await import("sharp")).default;
+  const watch = [
+    "dario-constitutional-barrier",
+    "mark-send-me-location",
+    "ilya-peak-data",
+    "ilya-straight-shot",
+    "ilya-feel-the-agi",
+    "geoffrey-boltzmann-machine",
+    "demis-alphafold",
+    "chris-circuit-trace",
+  ];
+  for (const id of watch) {
+    const file = fileURLToPath(new URL(`../assets/vfx/skills/${id}.png`, import.meta.url));
+    const { data, info } = await sharp(file)
+      .extract({ left: 160 * 3, top: 0, width: 160, height: 160 })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    let opaque = 0;
+    let white = 0;
+    let colored = 0;
+    for (let i = 0; i < data.length; i += info.channels) {
+      if (data[i + 3] < 40) continue;
+      opaque += 1;
+      if (data[i] > 225 && data[i + 1] > 225 && data[i + 2] > 225) white += 1;
+      else colored += 1;
+    }
+    assert.ok(colored > 500, `${id} has only ${colored} colored pixels`);
+    assert.ok(opaque > 0 && white / opaque < 0.25, `${id} is ${(white / opaque).toFixed(2)} white`);
+  }
+});
+
 test("every skill sheet is eight wind-up, travel and recovery frames", () => {
   const manifest = JSON.parse(readFileSync(new URL("../assets/vfx/skills/manifest.json", import.meta.url), "utf8"));
   const keys = new Set(allSkillClips().map((clip) => clip.art));

@@ -28,8 +28,15 @@ function ph(i) {
   };
 }
 
+function ink(hex, delta) {
+  const n = String(hex).replace("#", "");
+  if (n.length !== 6) return hex;
+  const ch = (i) => Math.max(0, Math.min(255, parseInt(n.slice(i, i + 2), 16) + delta));
+  return `#${[0, 2, 4].map((i) => ch(i).toString(16).padStart(2, "0")).join("")}`;
+}
+
 const fill = (c, op, sw = 3) =>
-  `fill="${c}" fill-opacity="${(op * 0.88).toFixed(3)}" stroke="#fff" stroke-opacity="${(op * 0.9).toFixed(3)}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"`;
+  `fill="${c}" fill-opacity="${Math.min(1, op).toFixed(3)}" stroke="${ink(c, -90)}" stroke-opacity="${Math.min(1, op).toFixed(3)}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"`;
 
 const stroke = (c, op, sw = 4) =>
   `fill="none" stroke="${c}" stroke-opacity="${op.toFixed(3)}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"`;
@@ -105,12 +112,19 @@ const PAINT = {
   },
   "dario-constitutional-barrier"(p, c) {
     const { i, op, s } = p;
-    const h = 40 + s * 70;
-    const w = 18 + s * 16;
+    const h = 78 + s * 36;
+    const w = 28 + s * 10;
+    const x = 80 - w;
+    const y = 80 - h / 2;
+    const ink = "#4a2418";
     let lines = "";
-    const rows = Math.max(1, Math.round(s * 5));
-    for (let k = 0; k < rows; k += 1) lines += rect(80 - w + 6, 80 - h / 2 + 10 + k * 12, w * 1.3 - (k % 2) * 8, 3, "#fff8ee", op, 1);
-    return rect(80 - w, 80 - h / 2, w * 2, h, c, op * 0.85, 4) + lines + (i >= 6 ? line([[80 - w, 70], [80 + w, 96]], "#fff", op, 2) : "");
+    const rows = 4 + (i >= 2 && i <= 5 ? 2 : 0);
+    for (let k = 0; k < rows; k += 1) {
+      const lw = w * 1.35 - (k % 2) * 14;
+      lines += `<rect x="${x + 10}" y="${y + 16 + k * 14}" width="${lw}" height="5" rx="1" fill="${ink}" fill-opacity="${op}"/>`;
+    }
+    const crack = i >= 6 ? line([[x + 8, y + 24], [x + w * 2 - 8, y + h - 18]], ink, op, 3) : "";
+    return `<rect x="${x}" y="${y}" width="${w * 2}" height="${h}" rx="6" fill="${c}" fill-opacity="1" stroke="${ink}" stroke-width="6"/>${lines}${crack}`;
   },
   "dario-country-of-geniuses"(p, c) {
     const { i, op } = p;
@@ -148,12 +162,12 @@ const PAINT = {
   },
   "mark-send-me-location"(p, c) {
     const { i, op, s } = p;
-    const y = [28, 46, 70, 92, 96, 90, 78, 60][i];
-    const r = 10 + s * 8;
-    return `${circ(80, y, r, c, op)}
-      <path d="M ${80 - r} ${y + 2} L 80 ${y + r + 18} L ${80 + r} ${y + 2}" ${fill(c, op)}/>
-      ${circ(80, y, r * 0.35, "#fff", op)}
-      ${i >= 5 ? circ(80, 118, 16, c, op * 0.35) : ""}`;
+    const y = [54, 62, 70, 74, 78, 82, 74, 66][i];
+    const r = 22 + s * 16;
+    const edge = "#0b3a86";
+    return `<circle cx="80" cy="${y}" r="${r}" fill="${c}" fill-opacity="1" stroke="${edge}" stroke-width="6"/>
+      <path d="M ${80 - r * 0.72} ${y + r * 0.15} L 80 ${y + r * 1.55} L ${80 + r * 0.72} ${y + r * 0.15}" fill="${c}" stroke="${edge}" stroke-width="6" stroke-linejoin="round"/>
+      <circle cx="80" cy="${y}" r="${r * 0.34}" fill="#e8f1ff" stroke="${edge}" stroke-width="3"/>`;
   },
   "mark-hydrofoil-rush"(p, c) {
     const { i, op, s, x } = p;
@@ -245,7 +259,7 @@ const PAINT = {
       if (!show) continue;
       pts.push([28 + t * 100, 80 + Math.sin(t * Math.PI * 3 + i) * 28]);
     }
-    return (pts.length > 1 ? line(pts, c, op, 5) : "") + pts.map(([x, y]) => circ(x, y, 3.5, "#fff", op)).join("");
+    return (pts.length > 1 ? line(pts, c, op, 8) : "") + pts.map(([x, y]) => circ(x, y, 6, c, op)).join("");
   },
   "demis-self-play"(p, c) {
     const { i, op, s } = p;
@@ -300,21 +314,21 @@ const PAINT = {
   },
   "ilya-peak-data"(p, c) {
     const { i, op } = p;
-    const n = [2, 4, 7, 8, 8, 5, 3, 1][i];
+    const n = [3, 5, 7, 8, 8, 6, 4, 2][i];
     let s = "";
     for (let k = 0; k < n; k += 1) {
-      const x = 36 + (k * 47) % 90;
-      const y = 36 + ((k * 29 + i * 13) % 80);
-      s += line([[x - 5, y], [x + 5, y]], c, op, 2) + line([[x, y - 5], [x, y + 5]], c, op, 2);
+      const x = 34 + (k * 37) % 96;
+      const y = 34 + ((k * 23 + i * 11) % 90);
+      s += circ(x, y, 7, c, op);
     }
     return s;
   },
   "ilya-straight-shot"(p, c) {
     const { i, op } = p;
-    const len = [18, 36, 58, 74, 70, 48, 28, 12][i];
-    return line([[36, 80], [36 + len, 80]], c, op, 7)
-      + poly([[36 + len, 68], [36 + len + 16, 80], [36 + len, 92]], "#fff", op)
-      + circ(36, 80, 5, c, op);
+    const len = [28, 48, 70, 86, 82, 56, 36, 20][i];
+    return line([[32, 80], [32 + len, 80]], c, op, 14)
+      + poly([[32 + len, 64], [32 + len + 22, 80], [32 + len, 96]], c, op)
+      + circ(32, 80, 8, c, op);
   },
   "ilya-ilya-saw"(p, c) {
     const { i, op, s } = p;
@@ -332,7 +346,7 @@ const PAINT = {
       const x = 48 + k * 26;
       const pts = [];
       for (let t = 0; t <= 8; t += 1) pts.push([x + Math.sin(t + i + k) * 8, 120 - t * 10 * s]);
-      bands += line(pts, k === 1 ? "#fff" : c, op, 4);
+      bands += line(pts, k === 1 ? "#d6ccff" : c, op, 8);
     }
     return bands;
   },
@@ -531,7 +545,7 @@ const PAINT = {
     let s = "";
     for (let k = 0; k < 7; k += 1) {
       const j = Math.sin(i * 1.7 + k * 2.1) * 10;
-      s += circ(40 + k * 14, 80 + j, 5, k % 2 ? "#fff" : c, op);
+      s += circ(40 + k * 14, 80 + j, 8, c, op);
     }
     return s + line([[40, 80], [124, 80]], c, op * 0.35, 2);
   },
@@ -564,9 +578,9 @@ const PAINT = {
     const { i, op, s, x } = p;
     const tip = x + 10;
     const y = 70 + (i === 4 ? 10 : 0);
-    return line([[tip - 36, y - 28], [tip, y]], c, op, 4)
-      + poly([[tip, y], [tip - 8, y - 14], [tip + 10, y - 6]], "#fff", op)
-      + (i >= 3 && i <= 5 ? line([[tip, y], [tip, y + 18 * s]], c, op * 0.7, 2) : "");
+    return line([[tip - 48, y - 36], [tip, y]], c, op, 12)
+      + poly([[tip - 6, y - 8], [tip + 18, y + 4], [tip - 2, y + 16]], c, op)
+      + (i >= 3 && i <= 5 ? line([[tip, y + 10], [tip + 6, y + 32 * Math.max(s, 0.6)]], c, op, 6) : "");
   },
   "noam-divine-benevolence"(p, c) {
     const { i, op, s } = p;
@@ -601,7 +615,7 @@ const PAINT = {
     const pts = [[36, 108], [36, 70], [70, 70], [70, 46], [110, 46], [110, 78], [132, 78]];
     const n = [2, 3, 4, 6, 7, 5, 3, 2][i];
     const shown = pts.slice(0, n);
-    return (shown.length > 1 ? line(shown, c, op, 4) : "") + shown.map(([x, y]) => circ(x, y, 4, "#fff", op)).join("");
+    return (shown.length > 1 ? line(shown, c, op, 7) : "") + shown.map(([x, y]) => circ(x, y, 6, c, op)).join("");
   },
   "chris-scaling-monosemanticity"(p, c) {
     const { i, op, s } = p;
@@ -610,7 +624,7 @@ const PAINT = {
     for (let k = 0; k < n; k += 1) {
       const a = (k / n) * Math.PI * 2;
       const r = 10 + s * 36;
-      m += rect(80 + Math.cos(a) * r - 5, 80 + Math.sin(a) * r - 5, 10, 10, k % 2 ? "#fff" : c, op, 1);
+      m += rect(80 + Math.cos(a) * r - 7, 80 + Math.sin(a) * r - 7, 14, 14, c, op, 2);
     }
     return m;
   },
@@ -650,9 +664,9 @@ const MOVES = Object.keys(PAINT);
 async function cell(id, i) {
   const color = {
     sam: "#79e4cf", dario: "#f29a68", mark: "#4c8dff", elon: "#ff5a4a",
-    demis: "#8b7cff", jensen: "#8fd40a", ilya: "#efe7ff", arthur: "#9be7ff",
+    demis: "#8b7cff", jensen: "#8fd40a", ilya: "#7c5cff", arthur: "#9be7ff",
     andrej: "#ff5fd2", yann: "#e0457b", liang: "#6d86ff", mustafa: "#f5a623",
-    geoffrey: "#d5dbe6", noam: "#ffe14d", chris: "#ff6a3d", feifei: "#3ccf9e",
+    geoffrey: "#7d8ba3", noam: "#ffe14d", chris: "#ff6a3d", feifei: "#3ccf9e",
   }[id.split("-")[0]];
   const inner = PAINT[id](ph(i), color);
   return sharp(svg(inner)).png().toBuffer();

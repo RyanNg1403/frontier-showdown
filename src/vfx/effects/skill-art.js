@@ -179,8 +179,7 @@ export function drawSkillPicture(ctx, cam, image, x, y, pose) {
   const sx = (x - cam.x) * zoom;
   const sy = (y - cam.y) * zoom;
   ctx.save();
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = "high";
+  ctx.imageSmoothingEnabled = false;
   ctx.translate(Math.round(sx), Math.round(sy));
   ctx.rotate(pose.rot || 0);
   ctx.globalAlpha = pose.a;

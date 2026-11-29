@@ -87,6 +87,8 @@ export function bindVfxToGame(vfx, game, options = {}) {
   });
 
   on("special", (e) => {
+    // A dressed skill sheet is the effect. The generic charge flash would paint over it.
+    if (e.skillArt) return;
     const f = e.fighter || {};
     const spec = (e.special && e.special.vfx) || e.vfx;
     const dir = sign(f.facing);

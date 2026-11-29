@@ -486,13 +486,15 @@ export class Fighter {
       env.freeze?.(move.freeze, this);
       env.emit("super", { fighter: this.id, side: this.side, moveId: move.id, name: move.name, x: this.x });
       env.vfx("super_flash", this.x, this.y - 120, { characterId: this.id, palette: this.def.palette });
-    } else if (move.category === "special") {
-      env.emit("special", { fighter: this.id, side: this.side, moveId: move.id, name: move.name, button: move.button, assist: this.assistMode, x: this.x });
     }
     if (move.category === "special" || move.category === "super") {
       const clip = this.skillArt ? skillClip(this.id, move.id) : null;
       const sheet = clip ? env.skillImage?.(clip.art) : null;
-      if (isSkillSheet(sheet)) {
+      const dressed = isSkillSheet(sheet);
+      if (move.category === "special") {
+        env.emit("special", { fighter: this.id, side: this.side, moveId: move.id, name: move.name, button: move.button, assist: this.assistMode, x: this.x, skillArt: dressed });
+      }
+      if (dressed) {
         const owner = this;
         const castFx = move.projectile
           ? { shape: "grow", x0: 54, y: (move.projectile.offset?.y ?? -140), s0: 0.55, s1: 0.9, spin: clip.fx.spin || 0.4, hold: false, copies: 1, amp: 0, bob: 1, scale: 1, sx: 1, sy: 1 }

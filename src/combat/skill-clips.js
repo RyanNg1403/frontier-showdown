@@ -64,13 +64,13 @@ add("sam", "stargate_rush", "dash_back", 0.55, "early", "getup", 0.15, 0.7, [-20
 add("sam", "few_thousand_days", "victory", 0.4, "sweep", "hit_high", 0.25, 0.85, [-6, 28, -14], [-2, -4, 6], [1, 0.92, 1.06], [0.96, 1.16, 0.9], [0, 26, -10], [1, 4, 90, 0], fx("stretch", { x0: 40, y: -120, amp: 3.2, reach: 4, sy: 0.42 }));
 
 // Dario — measured step, swarm, guarding palm, terracotta rush.
-add("dario", "constitutional_barrier", "block", 0.62, "hold", "crouch", 0.3, 0.75, [-4, 6, 12], [0, 2, 10], [1.02, 1.08, 0.9], [0.98, 1, 1.06], [2, 8, 0], [6, 16, 48, 0], fx("grow", { x0: 90, y: -160, s0: 0.15, s1: 1.55, spin: 0, hold: true, sy: 1.35, sx: 0.7 }));
+add("dario", "constitutional_barrier", "block", 0.62, "hold", "crouch", 0.3, 0.75, [-4, 6, 12], [0, 2, 10], [1.02, 1.08, 0.9], [0.98, 1, 1.06], [2, 8, 0], [6, 16, 48, 0], fx("grow", { x0: 108, y: -130, s0: 0.82, s1: 1, spin: 0, hold: true, sy: 1.15, sx: 0.72, copies: 1 }));
 add("dario", "country_of_geniuses", "intro", 0.48, "late", "walk_back", 0.2, 0.7, [4, 10, -8], [0, -2, 2], [1, 1, 1], [1, 1.02, 0.98], [2, 10, -4], [3, 12, 64, 0], fx("orbit", { y: -140, rad: 70, bob: 1.4, spin: 1.1, scale: 0.42, copies: 5, pScale: 0.7 }));
 add("dario", "asl_safeguard", "crouch_block", 0.8, "pulse", "block", 0.35, 0.9, [8, -6, -2], [10, -8, 0], [0.9, 1.06, 1.02], [1.08, 0.96, 1], [0, 6, 2], [2, 7, -30, -90], fx("pulse", { x0: 78, y: -150, amp: 8, bob: 4, spin: 0.2, scale: 1.15, hold: true }));
 add("dario", "compressed_century", "dash_fwd", 0.66, "snap", "thrown", 0.2, 0.6, [18, 30, -16], [-2, -6, 8], [0.94, 0.88, 1.08], [1.12, 1.2, 0.92], [10, 28, -12], [2, 8, 170, 0], fx("forward", { x0: 10, x1: 420, y: -110, amp: 6, bob: 1, spin: 0.05, s0: 0.5, s1: 1.4, sx: 1.4 }));
 
 // Mark — pin lunge, low skim, shatter rush, low-poly grab.
-add("mark", "send_me_location", "crouch_heavy", 0.78, "early", "throw", 0.25, 0.8, [14, 22, 6], [14, 4, 2], [0.86, 0.94, 1], [1.1, 1.04, 0.96], [6, 24, 8], [4, 12, 230, 0], fx("drop", { x0: 60, y0: -280, y1: -40, s0: 0.4, s1: 1.15, spin: 0.3 }));
+add("mark", "send_me_location", "crouch_heavy", 0.78, "early", "throw", 0.25, 0.8, [14, 22, 6], [14, 4, 2], [0.86, 0.94, 1], [1.1, 1.04, 0.96], [6, 24, 8], [4, 12, 230, 0], fx("drop", { x0: 86, y0: -188, y1: -118, s0: 0.95, s1: 1.05, spin: 0, hold: true }));
 add("mark", "hydrofoil_rush", "dash_fwd", 0.35, "sweep", "jump_land", 0.15, 0.85, [26, 32, 8], [6, -10, 4], [0.82, 0.78, 0.96], [1.18, 1.24, 1.04], [12, 30, 4], [3, 14, 280, -150], fx("forward", { x0: 0, x1: 260, y: -36, amp: 4, bob: 3, spin: 0.1, s0: 0.55, s1: 1.05, sy: 0.55 }));
 add("mark", "move_fast", "run", 0.5, "early", "hit_low", 0.3, 0.9, [20, 26, -10], [2, -2, 8], [0.96, 0.9, 1.04], [1.08, 1.18, 0.94], [8, 22, -8], [2, 10, 320, 0], fx("cone", { x0: 30, x1: 200, y: -120, s0: 0.4, s1: 1.3, copies: 5, spin: 0.4 }));
 add("mark", "metaverse_submission", "throw", 0.6, "pulse", "victory", 0.2, 0.55, [10, 16, -4], [4, 0, -6], [0.98, 1.04, 1.08], [1.02, 0.96, 1], [4, 12, 2], [1, 6, 100, 0], fx("orbit", { y: -120, rad: 36, bob: 0.6, spin: 2.2, scale: 1.05, copies: 1 }));
@@ -154,6 +154,10 @@ add("feifei", "marble_world", "crouch_light", 0.48, "hold", "intro", 0.55, 0.9, 
 add("feifei", "spatial_step", "walk_back", 0.66, "reverse", "getup", 0.2, 0.7, [-18, 8, 2], [0, -12, 8], [1, 0.9, 0.94], [1.04, 0.86, 1.02], [-14, 10, 0], [1, 7, -60, -40], fx("grow", { x0: 16, y: -120, s0: 1.1, s1: 0.05, spin: 2.4 }));
 add("feifei", "the_worlds_i_see", "tag_in", 0.5, "sweep", "victory", 0.15, 0.45, [0, 10, -6], [-4, -8, -2], [1.06, 1, 1.1], [0.96, 1.12, 0.98], [0, 12, 0], [2, 8, 110, 0], fx("stretch", { x0: 16, y: -170, amp: 1.8, reach: 2.4, sy: 0.9, copies: 3 }));
 
+// Send Me Location's authored clip drops to the floor. The improved view keeps
+// Mark on his feet and lets the pin carry the move.
+CLIPS.get("mark:send_me_location").body = "heavy_punch";
+
 export function skillClip(fighterId, moveId) {
   if (!fighterId || !moveId) return null;
   return CLIPS.get(`${fighterId}:${moveId}`) || null;
@@ -188,7 +192,7 @@ export function skillDrawPose(f) {
   }
   u = Math.max(0, Math.min(0.999, u));
   return {
-    anim: m.anim,
+    anim: clip.body || m.anim,
     u,
     frame(n) {
       const count = Math.max(1, n);
