@@ -588,9 +588,13 @@ def _face_hints(cfg):
     face.setdefault("iris", (70, 44, 28))
     face["id"] = cfg.get("id")
     image = ((cfg.get("head") or {}).get("views") or {}).get("threequarter", {}).get("image")
+    views = (cfg.get("head") or {}).get("views") or {}
+    tq = views.get("threequarter") or {}
     if image:
         # "heads/sam_tq.png" is relative to tools/sprites3d. HERE is tools/sprites3d/post.
         face["portrait"] = os.path.normpath(os.path.join(HERE, "..", image))
+    if tq.get("neck_cut"):
+        face["neck_cut"] = int(tq["neck_cut"])
     return face
 
 
@@ -884,6 +888,92 @@ def _trace_into_head(img, head, skin, hair, iris, portrait, style="short", glass
 
 
 
+_POSTER_CACHE = {}
+
+
+def _flat_poster(path, width=38, colors=12, neck_cut=None):
+    """The portrait reduced to a few flat colours at a size the face can actually hold.
+
+    Nearest-neighbour keeps the hairline, the eyes, the glasses and the mouth as shapes.
+    The colours are a small palette, not the illustration pasted on."""
+    key = (path, width, colors, neck_cut)
+    if key in _POSTER_CACHE:
+        return _POSTER_CACHE[key]
+    src = np.asarray(Image.open(path).convert("RGBA"))
+    r = src[..., 0].astype(np.int16)
+    g = src[..., 1].astype(np.int16)
+    b = src[..., 2].astype(np.int16)
+    al = src[..., 3]
+    cyan = (al > 20) & (b > r + 30) & (g > r + 12) & (b > 140)
+    trans = np.pad(al < 20, 1, constant_values=True)
+    edge = np.zeros(al.shape, bool)
+    hh, ww = al.shape
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            edge |= trans[1 + dy:1 + dy + hh, 1 + dx:1 + dx + ww]
+    src = src.copy()
+    src[cyan & edge, 3] = 0
+    if neck_cut:
+        src[int(neck_cut):, :, 3] = 0
+    ys, xs = np.nonzero(src[..., 3] > 40)
+    src = src[int(ys.min()):int(ys.max()) + 1, int(xs.min()):int(xs.max()) + 1]
+    height = max(1, round(src.shape[0] * width / src.shape[1]))
+    small = np.asarray(Image.fromarray(src).resize((width, height), Image.NEAREST))
+    mask = small[..., 3] > 40
+    quant = Image.fromarray(small[..., :3]).quantize(
+        colors=colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    pal = np.array(quant.getpalette(), np.uint8).reshape(-1, 3)
+    idx = np.asarray(quant)
+    out = np.zeros_like(small)
+    out[..., 3] = np.where(mask, 255, 0).astype(np.uint8)
+    out[..., :3] = pal[idx]
+    _POSTER_CACHE[key] = out
+    return out
+
+
+def _match_neck(poster, skin):
+    """Move the portrait's skin onto the neck colour. Hair, eyes and glasses stay."""
+    out = poster.copy()
+    rgb = out[..., :3].astype(np.int16)
+    al = out[..., 3] > 40
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    luma = r + g + b
+    skin_m = al & (r > g + 8) & (r > b + 14) & (r > 130) & (luma > 340) & (luma < 720)
+    if not skin_m.any():
+        return out
+    med = np.median(rgb[skin_m], axis=0)
+    delta = np.array(skin, np.int16) - med
+    shifted = np.clip(rgb + delta, 0, 255).astype(np.uint8)
+    out[skin_m, :3] = shifted[skin_m]
+    return out
+
+
+def _stamp_flat_head(img, head, painted, path, skin, neck_cut=None, black_hair=False):
+    """A larger head, in flat colours, sitting on the body's crown. The top does not grow."""
+    poster = _match_neck(_flat_poster(path, neck_cut=neck_cut), skin)
+    hys, hxs = np.nonzero(head)
+    top = int(hys.min())
+    cx = int(round((hxs.min() + hxs.max()) / 2))
+    ph, pw = poster.shape[:2]
+    y0 = top
+    x0 = cx - pw // 2
+    ys, xs = np.nonzero(poster[..., 3] > 40)
+    for y, x in zip(ys.tolist(), xs.tolist()):
+        yy, xx = y0 + int(y), x0 + int(x)
+        if yy < 0 or xx < 0 or yy >= img.shape[0] or xx >= img.shape[1]:
+            continue
+        # Keep the shirt. The jaw may cover the neck, not the chest below the collar.
+        if yy > top + int(ph * 0.92):
+            continue
+        img[yy, xx] = poster[y, x]
+        painted[yy, xx] = True
+        if black_hair and (y < ph * 0.36 or x < pw * 0.22 or x > pw * 0.78):
+            r, g, b = (int(c) for c in poster[y, x, :3])
+            # Crown and the hair beside the face. The eyes sit in the centre and stay.
+            if not (r > 160 and r > b + 20):
+                img[yy, xx, :3] = (10, 8, 8)
+
+
 def ink_likeness(img, ids, view, fr, rest, hair_rgb, hints=None):
     """Draw a flat face inside the body's own head. Nothing from the portrait is pasted on.
 
@@ -910,22 +1000,12 @@ def ink_likeness(img, ids, view, fr, rest, hair_rgb, hints=None):
     hxs = np.nonzero(head.any(axis=0))[0]
     left, right = int(hxs.min()), int(hxs.max())
 
-    iris = hints.get("iris", (70, 44, 28))
-    if hints.get("id") == "feifei":
-        hair = np.array((10, 8, 8), np.uint8)
-    portrait = None
     path = hints.get("portrait")
     if path and os.path.isfile(path):
-        portrait = Image.open(path)
-    elif view is not None:
-        portrait = view.src
-    if portrait is not None:
-        _trace_into_head(
-            img, head, skin, hair, iris, portrait,
-            style=hints.get("hair") or "short",
-            glasses=hints.get("glasses"),
-            stubble=hints.get("stubble") == "light",
-            beard=hints.get("beard") == "beard",
+        _stamp_flat_head(
+            img, head, painted, path, skin,
+            neck_cut=hints.get("neck_cut"),
+            black_hair=hints.get("id") == "feifei",
         )
 
     # One pixel of the crown above the skull, only directly over it, so the head
