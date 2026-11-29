@@ -30,14 +30,15 @@ export const PHYS = Object.freeze({
  * Default pace for every match. Not a menu setting.
  * Walk and run multiply the atlas stride (or the character stat when there is
  * no atlas) and the cycle rate by the same amount, so the feet stay planted
- * and hurtboxes stay on the sprite. Jump squat (4) and jumpSpeedX stay put so
- * jumps remain steerable. Special and super startups are not in this table.
+ * and hurtboxes stay on the sprite. A jump leaves the ground on the step the
+ * up input is read, and a forward dash is already a run on the second tap.
+ * Special and super startups are not in this table.
  */
 export const PACE = Object.freeze({
   walk: 1.32,
   run: 1.4,
-  /** Frames of the forward dash before it becomes a run. Was 18. */
-  dashFwd: 11,
+  /** Frames of forward dash before a run. 0: the completing tap is the run. */
+  dashFwd: 0,
   /** Frames of the back dash. Was 22. */
   dashBack: 15,
   /**

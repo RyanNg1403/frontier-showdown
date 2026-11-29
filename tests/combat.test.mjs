@@ -326,10 +326,12 @@ test("meter builds from landing and taking hits", () => {
 
 test("double-tap forward dashes into a run, back double-tap backdashes", () => {
   const m = makeMatch();
-  place(m, -300, 300);
+  place(m, -800, 800);
   const sam = m.point(0);
+  const xTap = sam.x;
   play(m, 0, [{ dir: 6 }, { dir: 5, frames: 2 }, { dir: 6 }]);
-  assert.equal(sam.state, "dash_fwd");
+  assert.equal(sam.state, "run");
+  assert.ok(sam.x > xTap, "the second tap already moves");
   hold(m, 20, { dir: 6, buttons: 0 });
   assert.equal(sam.state, "run");
   const x0 = sam.x;

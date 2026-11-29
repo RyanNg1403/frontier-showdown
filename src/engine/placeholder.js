@@ -33,6 +33,8 @@ function ease(t) {
 /** Extension 0..1..0 over a move's startup, active and recovery. */
 function extension(move, f) {
   if (!move) return 0;
+  // Lights are at full reach from the press frame. Heavies still wind up.
+  if (move.kind === "light" && f < move.startup + move.active) return 1;
   if (f < move.startup) return ease(f / move.startup);
   if (f < move.startup + move.active) return 1;
   return 1 - ease((f - move.startup - move.active) / Math.max(1, move.recovery));

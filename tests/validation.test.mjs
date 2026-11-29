@@ -134,8 +134,8 @@ test("a clean normal, special, jump and block start on the tick that reads the p
 
   const jump = match();
   jump.step([{ dir: 8, buttons: 0 }, N]);
-  assert.equal(jump.point(0).state, "jump_start");
-  assert.equal(jump.point(0).y, 0);
+  assert.equal(jump.point(0).state, "jump");
+  assert.ok(jump.point(0).y < 0, "the body has left the ground on the up step");
 
   const block = match();
   block.step([{ dir: 5, buttons: BTN.BLOCK }, N]);
@@ -157,21 +157,24 @@ test("the quarter-circle buffer still accepts a button a few frames after the mo
   assert.equal(slow.point(0).move?.id, "lp", "the button itself still comes out");
 });
 
-test("a button during the jump squat is not eaten and starts on the first airborne tick", () => {
-  for (const delay of [0, 1, 2, 3]) {
+test("a button with the jump or just after it starts the air attack on that tick", () => {
+  const same = match();
+  const jumped = same.point(0);
+  same.step([{ dir: 8, buttons: BTN.LP }, N]);
+  assert.equal(jumped.state, "attack");
+  assert.equal(jumped.move.id, "j_p");
+  assert.ok(jumped.y < 0, "up+LP leaves the ground and attacks on that step");
+
+  for (const delay of [1, 2, 3]) {
     const m = match();
     const f = m.point(0);
-    m.step([{ dir: 8, buttons: delay === 0 ? BTN.LP : 0 }, N]);
-    assert.equal(f.state, "jump_start", `delay ${delay} jumps instead of a standing normal`);
+    m.step([{ dir: 8, buttons: 0 }, N]);
+    assert.equal(f.state, "jump", `delay ${delay} is already airborne`);
+    assert.ok(f.y < 0);
     for (let i = 1; i <= delay; i += 1) m.step([{ dir: 8, buttons: i === delay ? BTN.LP : 0 }, N]);
-    let started = null;
-    for (let i = 0; i < 6 && !started; i += 1) {
-      m.step([N, N]);
-      if (f.state === "attack") started = { extra: i, id: f.move.id, y: f.y };
-    }
-    assert.ok(started, `delay ${delay} air attack was eaten`);
-    assert.equal(started.id, "j_p");
-    assert.ok(started.y < 0, "the air attack starts once the body has left the ground");
+    assert.equal(f.state, "attack", `delay ${delay} air attack was eaten`);
+    assert.equal(f.move.id, "j_p");
+    assert.ok(f.y < 0);
   }
 });
 
@@ -179,7 +182,7 @@ test("a button during a dash starts the attack on that tick", () => {
   const m = match();
   const f = m.point(0);
   play(m, 0, [{ dir: 6, frames: 2 }, { dir: 5, frames: 3 }, { dir: 6 }]);
-  assert.equal(f.state, "dash_fwd");
+  assert.equal(f.state, "run");
   m.step([{ dir: 6, buttons: BTN.LP }, N]);
   assert.equal(f.state, "attack");
   assert.equal(f.move.id, "lp");

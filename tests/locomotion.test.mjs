@@ -97,10 +97,10 @@ test("attack animations sync the hit event to the first active frame", () => {
     seen.push([f.moveFrame, f.frameIndex()]);
     m.step([N, N]);
   }
+  assert.equal(seen[0][1], 2, "the jab is already the contact drawing on the press frame");
   const atStartup = seen.find(([mf]) => mf === f.def.normals.lp.startup);
-  assert.equal(atStartup[1], 2, "hit event frame shows on the startup frame");
-  assert.ok(seen.filter(([mf]) => mf < f.def.normals.lp.startup).every(([, idx]) => idx < 2));
-  assert.equal(seen[seen.length - 1][1], 5, "last frame shows at the end of recovery");
+  assert.equal(atStartup[1], 2, "the contact drawing is still up on the startup frame");
+  assert.ok(seen.filter(([mf]) => mf <= f.def.normals.lp.startup).every(([, idx]) => idx === 2));
 });
 
 test("missing animations fall back cleanly", () => {

@@ -75,8 +75,8 @@ function onBlock(def, steps, { dist, guard = GUARD, meter = 0, scaleUp = false }
   let ds = -1;
   for (let f = 0; f < 120 && (as < 0 || ds < 0); f += 1) {
     m.step([{ dir: 8, buttons: 0 }, { dir: 8, buttons: 0 }]);
-    if (as < 0 && a.state === "jump_start") as = f;
-    if (ds < 0 && d.state === "jump_start") ds = f;
+    if (as < 0 && a.state === "jump" && a.y < a.floorY) as = f;
+    if (ds < 0 && d.state === "jump" && d.y < d.floorY) ds = f;
   }
   return { adv: ds - as, blocks: events(m, "block").length };
 }
