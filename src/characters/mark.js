@@ -35,8 +35,8 @@ export default defineCharacter({
     hair: "#9a7550",
     shoes: "#e8b59a",
   },
-  stats: { health: 1080, walkSpeed: 200, runSpeed: 460, jump: 200, weight: 1.1, height: 192 },
-  ...bodyFor(192),
+  stats: { health: 1080, walkSpeed: 200, runSpeed: 460, jump: 200, weight: 1.1, height: 199 },
+  ...bodyFor(199),
   mechanics: ["rotation-360", "grab-hold", "guard-crush"],
   normals: {
     lp: {

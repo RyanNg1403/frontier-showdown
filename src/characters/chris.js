@@ -44,7 +44,7 @@ export default defineCharacter({
     glassesStyle: "square",
   },
   mechanics: ["mark", "path-strike"],
-  stats: { health: 950, walkSpeed: 195, runSpeed: 450, jump: 205, weight: 0.9, height: 200 },
+  stats: { health: 950, walkSpeed: 195, runSpeed: 450, jump: 205, weight: 0.9, height: 199 },
   normals: {
     lp: {
       name: "Lens Tap", startup: 6, active: 2, recovery: 11, damage: 22, hitstun: 16, blockstun: 13,

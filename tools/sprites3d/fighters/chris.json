@@ -1,7 +1,7 @@
 {
   "id": "chris",
   "name": "Chris Olah",
-  "height_px": 200,
+  "height_px": 199,
   "speeds": {
     "walk": 195,
     "run": 450

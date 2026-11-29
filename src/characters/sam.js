@@ -28,7 +28,7 @@ export default defineCharacter({
     hair: "#6b4a2f",
     shoes: "#f2f2f2",
   },
-  stats: { health: 1000, walkSpeed: 210, runSpeed: 470, jump: 210, weight: 1.0 },
+  stats: { health: 1000, walkSpeed: 210, runSpeed: 470, jump: 210, weight: 1.0, height: 198},
   normals: {
     lp: {
       name: "Lowercase Jab", startup: 6, active: 2, recovery: 11, damage: 24, hitstun: 16, blockstun: 13,

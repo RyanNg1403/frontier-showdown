@@ -75,7 +75,7 @@ export default defineCharacter({
     shoes: "#24272d",
   },
   mechanics: ["stance-router"],
-  stats: { health: 990, walkSpeed: 200, runSpeed: 460, jump: 205, weight: 1.0, height: 200 },
+  stats: { health: 990, walkSpeed: 200, runSpeed: 460, jump: 205, weight: 1.0, height: 199 },
   normals: {
     lp: {
       name: "Token Jab", startup: 6, active: 2, recovery: 11, damage: 24, hitstun: 16, blockstun: 13,

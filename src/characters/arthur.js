@@ -32,7 +32,7 @@ export default defineCharacter({
     hairStyle: "flop",
     shoes: "#131313",
   },
-  stats: { health: 930, walkSpeed: 250, runSpeed: 560, jump: 215, weight: 0.9, height: 212 },
+  stats: { health: 930, walkSpeed: 250, runSpeed: 560, jump: 215, weight: 0.9, height: 199 },
   normals: {
     lp: {
       name: "Whip Jab", startup: 6, active: 2, recovery: 10, damage: 20, hitstun: 15, blockstun: 12,

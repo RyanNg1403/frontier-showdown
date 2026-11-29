@@ -1,7 +1,7 @@
 {
   "id": "arthur",
   "name": "Arthur Mensch",
-  "height_px": 212,
+  "height_px": 199,
   "speeds": {
     "walk": 250,
     "run": 560

@@ -37,7 +37,7 @@ export default defineCharacter({
     zip: "#c8ccd4",
     shoes: "#0b0b0c",
   },
-  stats: { health: 1150, walkSpeed: 165, runSpeed: 400, jump: 175, weight: 1.2, height: 198 },
+  stats: { health: 1150, walkSpeed: 165, runSpeed: 400, jump: 175, weight: 1.2, height: 196 },
   pushbox: { stand: { w: 72, h: 184 }, crouch: { w: 76, h: 122 }, air: { w: 60, h: 144 } },
   normals: {
     lp: {

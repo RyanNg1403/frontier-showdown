@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { BTN, N, dario, events, hold, makeMatch, place, play, sam, until } from "./helpers.mjs";
 import elon from "../src/characters/elon.js";
 import mark from "../src/characters/mark.js";
+import { bodyFor } from "../src/combat/mechanics/body-scale.js";
 import { Match } from "../src/combat/match.js";
 import { createCpu } from "../src/combat/ai.js";
 import { canGrab } from "../src/combat/mechanics/grabs.js";
@@ -25,7 +26,7 @@ test("Elon follows the roster doc kit", () => {
   assert.equal(elon.super.id, "colossus_launch");
   assert.deepEqual([elon.finisher.id, elon.finisher.input, elon.finisher.rangeName], ["to_the_moon", "D,U,U+HK", "far"]);
   assert.deepEqual({ ...elon.assists }, { a: "not_a_flamethrower", b: "mechazilla_catch" });
-  assert.deepEqual([elon.stats.health, elon.stats.walkSpeed, elon.stats.runSpeed, elon.stats.jump, elon.stats.weight, elon.stats.height], [1000, 225, 520, 225, 1.1, 214]);
+  assert.deepEqual([elon.stats.health, elon.stats.walkSpeed, elon.stats.runSpeed, elon.stats.jump, elon.stats.weight, elon.stats.height], [1000, 225, 520, 225, 1.1, 198]);
   assert.equal(elon.palette.accent, "#ff3b30");
   assert.equal(elon.palette.hair, "#6a4a33");
   assert.equal(elon.passive, "Colossus Spin-up");
@@ -36,7 +37,8 @@ test("Elon follows the roster doc kit", () => {
   assert.equal(elon.raw.ai.jumpIn, "the_walrus", "ai hints are kept in the character data");
   assert.equal(elon.palette.hairStyle, "swept");
   assert.equal(elon.throw.name, "Cage Match");
-  assert.ok(elon.hurtboxes.stand[0].y < mark.hurtboxes.stand[0].y, "Elon is taller than Mark");
+  assert.deepEqual(elon.hurtboxes, bodyFor(elon.stats.height).hurtboxes);
+  assert.deepEqual(elon.pushbox, bodyFor(elon.stats.height).pushbox);
 });
 
 test("Elon's special frame data matches the doc (startup / active / recovery)", () => {

@@ -49,7 +49,7 @@ export default defineCharacter({
     glasses: "#2a2a2a",
     hairStyle: "bangs",
   },
-  stats: { health: 900, walkSpeed: 205, runSpeed: 470, jump: 205, weight: 0.85 },
+  stats: { health: 900, walkSpeed: 205, runSpeed: 470, jump: 205, weight: 0.85, height: 199},
   normals: {
     lp: {
       name: "6-Frame Jab", startup: 6, active: 2, recovery: 10, damage: 22, hitstun: 16, blockstun: 13,

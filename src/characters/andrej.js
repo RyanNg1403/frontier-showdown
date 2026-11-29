@@ -36,7 +36,7 @@ export default defineCharacter({
     hair: "#2a1f1a",
     shoes: "#8a8d93",
   },
-  stats: { health: 980, walkSpeed: 215, runSpeed: 480, jump: 210, weight: 0.95 },
+  stats: { health: 980, walkSpeed: 215, runSpeed: 480, jump: 210, weight: 0.95, height: 198},
   normals: {
     lp: {
       name: "Marker Jab", startup: 7, active: 2, recovery: 11, damage: 24, hitstun: 16, blockstun: 13,

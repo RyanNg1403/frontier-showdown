@@ -1,7 +1,7 @@
 {
   "id": "andrej",
   "name": "Andrej Karpathy",
-  "height_px": 204,
+  "height_px": 198,
   "speeds": {
     "walk": 215,
     "run": 480
