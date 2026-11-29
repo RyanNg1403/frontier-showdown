@@ -796,6 +796,7 @@ def generate_person(ids, fr, hints, anim):
     img[pants] = pal["pants"]
     img[shoes] = pal["shoe"]
     img[hands] = pal["skin"]
+    _close_hem(img, ids, pal)
     # The rig's head comes off. The drawing replaces it.
     img[np.isin(ids, (1, 2, 3))] = 0
     torso = np.isin(ids, (4, 14))
@@ -806,7 +807,8 @@ def generate_person(ids, fr, hints, anim):
     span = int(txs.max() - txs.min())
     width = int(np.clip(round(span * 0.92), 30, 40))
     if hints.get("id") == "geoffrey":
-        width = min(width, 34)
+        # His shoulders are the wide part. The head sits inside them.
+        width = int(np.clip(round(span * 0.66), 24, 26))
     path = hints.get("portrait")
     if not path or not os.path.isfile(path):
         return img
@@ -833,6 +835,52 @@ def generate_person(ids, fr, hints, anim):
             img[y, mid - half:mid + half + 1] = pal["skin"]
     _join_fragments(img)
     return img
+
+
+def _close_hem(img, ids, pal):
+    """The shirt, the hips, and the legs meet as one fill.
+
+    A jacket that hangs down between the thighs, or a waistband that pokes up
+    into the shirt, reads as a second piece. The hem is the last row where the
+    torso is still its full width.
+    """
+    torso = np.isin(ids, (4, 14))
+    pants = np.isin(ids, (9, 10, 11))
+    if not torso.any() or not pants.any():
+        return
+    widths = torso.sum(1)
+    full = int(widths.max())
+    if full < 8:
+        return
+    wide = np.nonzero(widths >= full * 0.72)[0]
+    if len(wide) == 0:
+        return
+    hem = int(wide.max())
+    txs = np.nonzero(torso.any(0))[0]
+    x0, x1 = int(txs.min()), int(txs.max())
+    # The tongue of shirt below that hem, between the hips, is pants.
+    dangling = torso.copy()
+    dangling[:hem + 1, :] = False
+    dangling[:, :x0] = False
+    dangling[:, x1 + 1:] = False
+    img[dangling] = pal["pants"]
+    # Pants that rise above the hem, anywhere under the shirt, are shirt.
+    # One edge, not a step that cuts the hip.
+    slit = pants.copy()
+    slit[hem + 1:, :] = False
+    slit[:, :x0] = False
+    slit[:, x1 + 1:] = False
+    img[slit] = pal["shirt"]
+    # A few empty rows between the hem and the waistband still split the body.
+    for x in range(x0, x1 + 1):
+        shirt_ys = np.nonzero(torso[:hem + 1, x])[0]
+        pant_ys = np.nonzero(pants[:, x] | dangling[:, x])[0]
+        if len(shirt_ys) == 0 or len(pant_ys) == 0:
+            continue
+        top = int(pant_ys.min())
+        bottom = int(shirt_ys.max())
+        if 0 < top - bottom <= 8:
+            img[bottom:top, x] = pal["shirt"]
 
 
 def _join_fragments(img):
