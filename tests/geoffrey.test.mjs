@@ -255,7 +255,7 @@ test("Dropout is intangible on frames 6-25, walks through the opponent and re-en
 });
 
 test("Dropout LK re-enters in place", () => {
-  const m = makeMatch({ p1: [geoffrey], p2: [sam] });
+  const m = makeMatch({ p1: [geoffrey], p2: [sam], skillArt: false });
   place(m, -300, 200);
   play(m, 0, qcb(BTN.LK));
   hold(m, 30);

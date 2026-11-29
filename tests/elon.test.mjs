@@ -51,7 +51,7 @@ test("Elon's special frame data matches the doc (startup / active / recovery)", 
 
 /** Frame (1 = the press) on which the first hit, block, throw or projectile happens. */
 function firstContact(def, steps, { dist, guard = N, jump = false }) {
-  const m = makeMatch({ p1: [def], p2: [sam] });
+  const m = makeMatch({ p1: [def], p2: [sam], skillArt: false });
   place(m, -dist / 2, dist / 2);
   if (jump) hold(m, 8, N, { dir: 8 });
   else hold(m, 4, N, guard);
@@ -158,14 +158,14 @@ test("anti-air grab: catches jumpers, whiffs on grounded opponents and is punish
   assert.ok(canGrab(e, ground, { air: "also", range: 140, groundRange: 80 }));
   assert.ok(!canGrab(e, { ...ground, x: 100 }, { air: "also", range: 140, groundRange: 80 }));
 
-  const m = makeMatch({ p1: [elon], p2: [sam] });
+  const m = makeMatch({ p1: [elon], p2: [sam], skillArt: false });
   place(m, -60, 60);
   hold(m, 8, N, { dir: 8 });
   play(m, 0, [...DP(BTN.LP), { frames: 70 }]);
   assert.equal(events(m, "throw").length, 1);
   assert.deepEqual(events(m, "hit").map((h) => [h.moveId, h.damage]), [["mechazilla_catch", 140]]);
 
-  const g = makeMatch({ p1: [elon], p2: [sam] });
+  const g = makeMatch({ p1: [elon], p2: [sam], skillArt: false });
   place(g, -60, 40);
   play(g, 0, DP(BTN.LP));
   const frames = until(g, () => g.point(0).isNeutral, 80) + 1;
@@ -174,7 +174,7 @@ test("anti-air grab: catches jumpers, whiffs on grounded opponents and is punish
 });
 
 test("Mechazilla carries the victim up the tower, holds 34 frames, then drops them", () => {
-  const m = makeMatch({ p1: [elon], p2: [sam] });
+  const m = makeMatch({ p1: [elon], p2: [sam], skillArt: false });
   place(m, -60, 60);
   hold(m, 8, N, { dir: 8 });
   play(m, 0, DP(BTN.LP));
@@ -195,7 +195,7 @@ test("Mechazilla carries the victim up the tower, holds 34 frames, then drops th
 });
 
 test("Scale Up Mechazilla also grabs grounded opponents within 80 px", () => {
-  const m = makeMatch({ p1: [elon], p2: [sam] });
+  const m = makeMatch({ p1: [elon], p2: [sam], skillArt: false });
   place(m, -40, 30);
   m.sides[0].meter = 100;
   play(m, 0, [...DP(BTN.LP), { buttons: BTN.BLOCK }, { frames: 60 }]);
@@ -325,7 +325,7 @@ test("finish phase: Elon's up inputs don't jump, so D,U,U+HK can be entered", ()
 });
 
 test("assist B Mechazilla grabs at 70% and the partner stays until the release", () => {
-  const m = makeMatch({ mode: "2v2", p1: [mark, elon], p2: [sam, dario] });
+  const m = makeMatch({ mode: "2v2", p1: [mark, elon], p2: [sam, dario], skillArt: false });
   place(m, -100, 60);
   hold(m, 2);
   m.step([{ dir: 4, buttons: BTN.ASSIST }, N]);

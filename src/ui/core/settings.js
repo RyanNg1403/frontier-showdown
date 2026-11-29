@@ -43,10 +43,10 @@ export const DIFFICULTIES = [
 ];
 
 export const DEFAULT_SETTINGS = {
-  version: 2,
+  version: 3,
   controls: DEFAULT_BINDINGS,
   audio: { master: 0.8, music: 0.6, sfx: 0.8, announcer: 0.9 },
-  gameplay: { difficulty: "normal", roundTime: 99, roundsToWin: 2, improvedSkillArt: false, showHitboxes: false },
+  gameplay: { difficulty: "normal", roundTime: 99, roundsToWin: 2, improvedSkillArt: true, showHitboxes: false },
   accessibility: { reduceMotion: false, reduceFlashes: false, screenShake: true },
   // `layout` holds drag offsets for the stick and the button cluster as fractions of the viewport.
   touch: {
@@ -68,13 +68,23 @@ function merge(base, over) {
 
 export function createSettings(initial) {
   let value = clone(DEFAULT_SETTINGS);
+  // v2 saved the old default (skill art off). One load turns it on and writes version 3.
+  // A version 3 blob is kept as saved, including a later choice to turn the art off.
+  let migrated = false;
   try {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-    if (stored?.version === 2) value = merge(value, stored);
-    else if (stored?.version === 1) {
+    if (stored?.version === 3) value = merge(value, stored);
+    else if (stored?.version === 2) {
+      value = merge(value, stored);
+      value.version = 3;
+      value.gameplay = { ...value.gameplay, improvedSkillArt: true };
+      migrated = true;
+    } else if (stored?.version === 1) {
       // v1 shipped Block and Tag swapped relative to the engine; keep everything but the controls.
       const { controls: _old, ...rest } = stored;
-      value = merge(value, { ...rest, version: 2 });
+      value = merge(value, { ...rest, version: 3 });
+      value.gameplay = { ...value.gameplay, improvedSkillArt: true };
+      migrated = true;
     }
   } catch { /* storage unavailable: keep defaults */ }
   if (initial) value = merge(value, initial);
@@ -106,6 +116,7 @@ export function createSettings(initial) {
   function persist() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(value)); } catch { /* ignore */ }
   }
+  if (migrated) persist();
   return api;
 }
 

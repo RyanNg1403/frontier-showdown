@@ -61,25 +61,28 @@ test("improved poses stay off unless the setting is on, and a missing clip stays
   assert.equal(skillTravel(f), null);
 });
 
-test("turning improved skill art on changes travel and leaves it unchanged when off", () => {
-  const off = makeMatch();
+test("a normal match steps into Prompt Burst, and turning the setting off keeps the old travel", () => {
+  const off = makeMatch({ skillArt: false });
   place(off, -180, 180);
   tap(off, 0, BTN.LP); // not a special
-  const specialOff = makeMatch();
+  const specialOff = makeMatch({ skillArt: false });
   place(specialOff, -180, 180);
   specialOff.point(0).startMove(specialOff.point(0).def.moves.get("prompt_burst"), specialOff.envFor(specialOff.point(0)));
   hold(specialOff, 8);
   const xOff = specialOff.point(0).x;
+  const offTypes = specialOff.log.filter((e) => e.name === "vfx").map((e) => e.payload.type);
+  assert.ok(offTypes.includes("special_cast"), "skill art off keeps the original cast");
+  assert.equal(offTypes.includes("skill_cast"), false);
 
-  const on = makeMatch({ skillArt: true });
+  const on = makeMatch();
+  assert.equal(on.skillArt, true);
   place(on, -180, 180);
   const fighter = on.point(0);
-  fighter.skillArt = true;
   fighter.startMove(fighter.def.moves.get("prompt_burst"), on.envFor(fighter));
   hold(on, 8);
   assert.ok(on.point(0).x - xOff > 8, `expected a forward step, got ${on.point(0).x} vs ${xOff}`);
 
-  const still = makeMatch();
+  const still = makeMatch({ skillArt: false });
   place(still, -180, 180);
   still.point(0).startMove(still.point(0).def.moves.get("prompt_burst"), still.envFor(still.point(0)));
   hold(still, 8);
@@ -108,14 +111,22 @@ test("a single picture falls back, and a wind-up/travel/recovery sheet replaces 
 
   const frames = [{}, {}, {}, {}, {}, {}];
   const images = new Map([["sam-prompt-burst", { frames, windup: 2, travel: 2, recovery: 2 }]]);
-  const dressed = makeMatch({ skillArt: true, skillImages: images });
+  const dressed = makeMatch({ skillImages: images });
+  assert.equal(dressed.skillArt, true);
   place(dressed, -180, 180);
   const b = dressed.point(0);
-  b.skillArt = true;
   b.startMove(b.def.moves.get("prompt_burst"), dressed.envFor(b));
   const types = dressed.log.filter((e) => e.name === "vfx").map((e) => e.payload.type);
   assert.ok(types.includes("skill_cast"));
   assert.equal(types.includes("special_cast"), false);
+
+  const hidden = makeMatch({ skillArt: false, skillImages: images });
+  place(hidden, -180, 180);
+  const c = hidden.point(0);
+  c.startMove(c.def.moves.get("prompt_burst"), hidden.envFor(c));
+  const hiddenTypes = hidden.log.filter((e) => e.name === "vfx").map((e) => e.payload.type);
+  assert.ok(hiddenTypes.includes("special_cast"), "turning the setting off keeps the original Prompt Burst cast");
+  assert.equal(hiddenTypes.includes("skill_cast"), false);
 });
 
 test("a tall sheet frame stays fighter-sized, and a tiny spark stays readable", async () => {
@@ -140,9 +151,51 @@ test("sheet frames walk wind-up, then travel, then recovery", async () => {
   assert.equal(sheetFrame({ frames: ["only"] }, "travel", 0), null);
 });
 
-test("settings default leaves improved skill art off", async () => {
+test("settings default turns improved skill art on", async () => {
   const { DEFAULT_SETTINGS } = await import("../src/ui/core/settings.js");
-  assert.equal(DEFAULT_SETTINGS.gameplay.improvedSkillArt, false);
+  assert.equal(DEFAULT_SETTINGS.version, 3);
+  assert.equal(DEFAULT_SETTINGS.gameplay.improvedSkillArt, true);
+});
+
+test("a saved version 2 turns skill art on once, and a later off stays off", async () => {
+  const { createSettings } = await import("../src/ui/core/settings.js");
+  const KEY = "frontier-showdown.settings.v1";
+  const bag = new Map();
+  const previous = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (bag.has(k) ? bag.get(k) : null),
+    setItem: (k, v) => bag.set(k, String(v)),
+    removeItem: (k) => bag.delete(k),
+  };
+  try {
+    const fresh = createSettings();
+    assert.equal(fresh.get().version, 3);
+    assert.equal(fresh.get().gameplay.improvedSkillArt, true);
+    assert.equal(bag.has(KEY), false);
+
+    bag.set(KEY, JSON.stringify({
+      version: 2,
+      audio: { master: 0.2 },
+      gameplay: { difficulty: "hard", improvedSkillArt: false },
+    }));
+    const upgraded = createSettings();
+    assert.equal(upgraded.get().version, 3);
+    assert.equal(upgraded.get().gameplay.improvedSkillArt, true);
+    assert.equal(upgraded.get().gameplay.difficulty, "hard");
+    assert.equal(upgraded.get().audio.master, 0.2);
+    const saved = JSON.parse(bag.get(KEY));
+    assert.equal(saved.version, 3);
+    assert.equal(saved.gameplay.improvedSkillArt, true);
+
+    upgraded.set("gameplay.improvedSkillArt", false);
+    const again = createSettings();
+    assert.equal(again.get().version, 3);
+    assert.equal(again.get().gameplay.improvedSkillArt, false);
+    assert.equal(again.get().audio.master, 0.2);
+  } finally {
+    if (previous === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = previous;
+  }
 });
 
 test("effects stay about one fighter from the body", async () => {
