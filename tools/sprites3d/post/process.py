@@ -32,6 +32,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 import headgrade
 import headmeta
+import neck
 
 key_background = headmeta.key_background  # used by prep_head.py and heads/make_heads.py
 
@@ -521,29 +522,31 @@ def ink_likeness(img, ids, view, fr, rest):
     img[paint] = layer[paint]
     img[paint, 3] = 255
     ids = np.where(paint & (ids == 0), 1, ids)
-    # The 3D neck can bulge out behind the jaw as a second lump. Keep the neck under the chin only.
-    if paint.any():
-        chin = int(np.nonzero(paint.any(axis=1))[0].max())
-        bulge = (ids == 3) & (np.arange(CELL)[:, None] < chin - 1) & ~paint
-        img[bulge] = 0
-        ids = np.where(bulge, 0, ids)
     return img, ids, paint
 
 
-def finish(raw, meta, heads, view_name):
+def finish(raw, meta, heads, view_name, anim_name=""):
     """One outline around the whole person. The face is inked into the head; limbs are not cut apart.
 
     Returns frames and a mask of inked pixels for each frame. Walk, run, and the light attacks share
-    the three-quarter face, so a profile swap cannot turn them into a different person."""
+    the three-quarter face, so a profile swap cannot turn them into a different person. On those
+    actions the jaw continues into the collar, so the portrait cut is not left as a second edge."""
     view = heads.get(headmeta.resolve_view(heads, view_name)) if heads else None
     if view_name == "profile" and heads.get("threequarter") is not None:
         view = heads["threequarter"]
+    scales = None
+    scale = None
+    if view is not None and anim_name in neck.NECK_ANIMS:
+        scales = neck.scales_from_rgba(np.asarray(view.src))
     out, masks = [], []
     for i, (img, ids) in enumerate(raw):
         mask = np.zeros(img.shape[:2], bool)
         if view is not None:
             img, ids, mask = ink_likeness(img, ids, view, meta["frames"][i], meta.get("head_rest"))
-        out.append(outer_outline(img))
+        framed = outer_outline(img)
+        if scales is not None:
+            framed, scale = neck.weld_frame(framed, scales, scale)
+        out.append(framed)
         masks.append(mask)
     return out, masks
 
@@ -727,7 +730,7 @@ def main():
                                                 for v, h in heads.items()}, "skin": build.get("skin")}
     for r in records:
         raw, meta = rendered[r["name"]]
-        frames, face = finish(raw, meta, heads, head_for(r["name"], r.get("head"), cfg))
+        frames, face = finish(raw, meta, heads, head_for(r["name"], r.get("head"), cfg), r["name"])
         contacts = [f["contact"] for f in meta["frames"]]
         speed, samples = measure_stride(meta) if r.get("locomotion") else (None, [])
         events = list(r.get("events") or [])
