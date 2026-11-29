@@ -5,7 +5,10 @@ Every pixel of the hair, the face, the neck, the shirt, the arms, and the legs
 is drawn here, in one palette, at one pixel size.
 """
 
+import os
+
 import numpy as np
+from PIL import Image
 
 OUTLINE = np.array([24, 22, 30, 255], np.uint8)
 ANCHOR_Y = 244
@@ -224,6 +227,7 @@ def _palette(hints):
         "pants": rgba(hints.get("pants") or (36, 40, 56)),
         "shoe": rgba(hints.get("shoes") or (230, 230, 232)),
         "skin": rgba(skin),
+        "T": rgba((236, 226, 210)),
     }
 
 
@@ -474,30 +478,412 @@ def _neck(img, cx, chin, collar, pal):
         img[y, max(0, cx - half):min(img.shape[1], cx + half + 1)] = pal["skin"]
 
 
+def _strip_rim(src):
+    """The portrait's edge light is cyan. It is not an eye and not hair."""
+    r = src[..., 0].astype(np.int16)
+    g = src[..., 1].astype(np.int16)
+    b = src[..., 2].astype(np.int16)
+    h, w = r.shape
+    edge = np.zeros((h, w), bool)
+    edge[:, int(w * 0.86):] = True
+    edge[:, :max(1, int(w * 0.06))] = True
+    blueish = (b > r + 12) & (b > 70)
+    bright = (b > r + 18) & (g > r + 6) & (b > 130) & (g > 90)
+    out = src.copy()
+    out[((edge & blueish) | bright) & (src[..., 3] > 10), 3] = 0
+    return out
+
+
+def _crop_opaque(src):
+    ys, xs = np.nonzero(src[..., 3] > 40)
+    if len(ys) == 0:
+        return None
+    return src[int(ys.min()):int(ys.max()) + 1, int(xs.min()):int(xs.max()) + 1]
+
+
+def _largest(mask):
+    seen = np.zeros(mask.shape, bool)
+    best = []
+    h, w = mask.shape
+    ys, xs = np.nonzero(mask)
+    for y, x in zip(ys.tolist(), xs.tolist()):
+        if seen[y, x]:
+            continue
+        q = [(y, x)]
+        seen[y, x] = True
+        pts = []
+        while q:
+            cy, cx = q.pop()
+            pts.append((cy, cx))
+            for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                ny, nx = cy + dy, cx + dx
+                if 0 <= ny < h and 0 <= nx < w and mask[ny, nx] and not seen[ny, nx]:
+                    seen[ny, nx] = True
+                    q.append((ny, nx))
+        if len(pts) > len(best):
+            best = pts
+    return best
+
+
+def _eye_pair(img):
+    """Two eye centers as fractions of the cropped portrait. The mouth stays below them."""
+    r = img[..., 0].astype(np.int16)
+    g = img[..., 1].astype(np.int16)
+    b = img[..., 2].astype(np.int16)
+    h, w = r.shape
+    luma = r.astype(np.int32) + g + b
+    vis = img[..., 3] > 40
+    sat = np.maximum(np.maximum(r, g), b) - np.minimum(np.minimum(r, g), b)
+    skin = vis & (r > 120) & (r > b + 8) & (luma > 340) & (sat >= 18)
+    face = _largest(skin)
+    if len(face) < 40:
+        return (0.46, 0.36), (0.46, 0.64), (0.68, 0.50)
+    fy = np.array([p[0] for p in face])
+    fx = np.array([p[1] for p in face])
+    y0, y1 = np.percentile(fy, [4, 96])
+    x0, x1 = np.percentile(fx, [8, 92])
+    # A beard or a pair of glasses can cut the scalp off from the cheeks.
+    # The eyes are then at the bottom of that scalp, not in the middle of it.
+    if (y1 - y0) / h < 0.48 and y1 / h < 0.62:
+        ey0 = y1 - 0.04 * h
+        ey1 = y1 + 0.14 * h
+        eye_y = y1 + 0.05 * h
+    # A bald forehead starts at the top of the picture, so the eyes are lower.
+    # Bangs hide the forehead, so the eyes are where the skin starts.
+    elif y0 / h > 0.34:
+        ey0, ey1 = y0, y0 + 0.40 * (y1 - y0)
+        eye_y = y0 + 0.20 * (y1 - y0)
+    else:
+        ey0 = y0 + 0.28 * (y1 - y0)
+        ey1 = y0 + 0.62 * (y1 - y0)
+        eye_y = y0 + 0.42 * (y1 - y0)
+    band = np.zeros(vis.shape, bool)
+    band[int(ey0):max(int(ey0) + 2, int(ey1)), int(x0):int(x1)] = True
+    near = skin.copy()
+    for _ in range(5):
+        grown = near.copy()
+        grown[1:] |= near[:-1]
+        grown[:-1] |= near[1:]
+        grown[:, 1:] |= near[:, :-1]
+        grown[:, :-1] |= near[:, 1:]
+        near = grown
+    cand = band & vis & ((near & ~skin) | ((b > r + 12) & (b > 40) & (luma < 480)))
+    cand[:, :int(w * 0.06)] = False
+    cand[:, int(w * 0.94):] = False
+    mid = (x0 + x1) / 2
+    eyes = []
+    for lo, hi in ((x0, mid), (mid, x1)):
+        side = cand.copy()
+        side[:, :int(lo)] = False
+        side[:, int(hi):] = False
+        if not side.any():
+            continue
+        yy, xx = np.nonzero(side)
+        score = (520 - luma[yy, xx]) + np.maximum(0, b[yy, xx] - r[yy, xx]) * 3
+        k = min(120, len(score))
+        idx = np.argpartition(-score, k - 1)[:k]
+        # The middle of the eye, not the brightest pixel on a glasses rim.
+        eyes.append((float(np.median(yy[idx]) / h), float(np.median(xx[idx]) / w)))
+    eye_y = float(eye_y / h)
+    fallback = (
+        (eye_y, float((x0 + 0.32 * (x1 - x0)) / w)),
+        (eye_y, float((x0 + 0.68 * (x1 - x0)) / w)),
+    )
+    good = len(eyes) == 2
+    if good:
+        (ay, ax), (by, bx) = eyes
+        if abs(bx - ax) < 0.10 or abs(bx - ax) > 0.55:
+            good = False
+        if min(ax, bx) < 0.08 or max(ax, bx) > 0.92:
+            good = False
+        # Eyes do not sit on the chin. A crop that ends at the lip is the exception.
+        if y0 / h <= 0.34 and max(ay, by) > (y0 + 0.72 * (y1 - y0)) / h:
+            good = False
+    if not good:
+        eyes = list(fallback)
+    eyes = sorted(eyes, key=lambda e: e[1])
+    # Mouth: below the eyes. A portrait cropped at the lip still has the lip under them.
+    low = max(eyes[0][0], eyes[1][0])
+    lip = vis & (r > g + 28) & (r > b + 22) & (luma > 100) & (luma < 420)
+    lip[:int(min(h - 1, max(0, low * h + 2))), :] = False
+    lip[:, :int(w * 0.28)] = False
+    lip[:, int(w * 0.72):] = False
+    ly, lx = np.nonzero(lip)
+    if len(ly) > 15:
+        mouth = (float(np.clip(ly.mean() / h, low + 0.06, 0.96)), float(lx.mean() / w))
+    else:
+        mouth = (float(min(0.94, low + 0.16)), float((x0 + x1) / 2 / w))
+    return eyes[0], eyes[1], mouth
+
+
+def _stamp(labels, y, x, lab):
+    h, w = labels.shape
+    if 0 <= y < h and 0 <= x < w and labels[y, x] != 0:
+        labels[y, x] = lab
+
+
+def _ring(labels, cy, cx, rx, ry, lab):
+    for i in range(56):
+        t = i / 56 * np.pi * 2
+        _stamp(labels, int(round(cy + np.sin(t) * ry)), int(round(cx + np.cos(t) * rx)), lab)
+
+
+def _portrait_labels(path, neck_cut, width, fid=None, glasses=False, beard=False):
+    """The portrait's shapes, not its paint. Hair, skin, eyes, glasses, mouth."""
+    src = np.asarray(Image.open(path).convert("RGBA"))
+    if neck_cut and src.shape[0] > 0:
+        cut = int(neck_cut * src.shape[0] / 1024)
+        if 0 < cut < src.shape[0]:
+            # Keep hair that hangs past the chin. Drop only the bare neck.
+            r = src[..., 0].astype(np.int16)
+            g = src[..., 1].astype(np.int16)
+            b = src[..., 2].astype(np.int16)
+            skin = (r > 140) & (r > g + 8) & (r > b + 12)
+            src = src.copy()
+            src[cut:, :, 3] = np.where(skin[cut:], 0, src[cut:, :, 3])
+    src = _crop_opaque(src)
+    if src is None:
+        return None
+    src = _crop_opaque(_strip_rim(src))
+    if src is None:
+        return None
+    left_eye, right_eye, mouth = _eye_pair(src)
+    height = max(1, int(round(src.shape[0] * width / max(1, src.shape[1]))))
+    small = np.asarray(Image.fromarray(src).resize((width, height), Image.NEAREST))
+    r = small[..., 0].astype(np.int16)
+    g = small[..., 1].astype(np.int16)
+    b = small[..., 2].astype(np.int16)
+    luma = r + g + b
+    sat = np.maximum(np.maximum(r, g), b) - np.minimum(np.minimum(r, g), b)
+    vis = small[..., 3] > 40
+    # Pale skin still has more red than blue. White hair does not.
+    skin = vis & (r > 110) & (r > b + 8) & (luma > 280) & ~((sat < 28) & (luma > 560))
+    white = vis & ~skin & (sat < 48) & (luma > 520)
+    dark = vis & (luma < 200)
+    h, w = small.shape[:2]
+    labels = np.zeros(vis.shape, np.uint8)
+    labels[skin] = 1
+    labels[white] = 3
+    labels[dark] = 2
+    labels[vis & (labels == 0)] = 2
+    # Geoffrey's white hair is the crown and the temples, not the cheek.
+    if fid == "geoffrey":
+        top = np.zeros(vis.shape, bool)
+        top[:int(h * 0.34), :] = True
+        temples = np.zeros(vis.shape, bool)
+        temples[:int(h * 0.62), :int(w * 0.16)] = True
+        temples[:int(h * 0.62), int(w * 0.84):] = True
+        labels[(labels == 3) & (top | temples)] = 2
+        # A shadow on the cheek is skin. White hair does not cross an eye.
+        cheek = np.zeros(vis.shape, bool)
+        cheek[int(h * 0.40):, int(w * 0.16):int(w * 0.84)] = True
+        labels[(labels == 2) & cheek] = 1
+    # Two hair tones, from the portrait's own light and dark, so the hair is not one bar.
+    hair_px = labels == 2
+    if hair_px.any() and fid != "feifei":
+        med = np.median(luma[hair_px])
+        labels[hair_px & (luma >= med)] = 10
+    elif fid == "feifei" and hair_px.any():
+        med = np.median(luma[hair_px])
+        labels[hair_px & (luma >= med)] = 10
+    # Frames first, then the eyes, so a ring does not cover the pupil.
+    if glasses or fid in ("dario", "demis", "yann", "liang"):
+        for fy, fx in (left_eye, right_eye):
+            ey, ex = int(round(fy * h)), int(round(fx * w))
+            rx, ry = (4, 3) if fid in ("dario", "demis") else (4, 2)
+            _ring(labels, ey, ex, rx, ry, 8)
+        bridge_y = int(round((left_eye[0] + right_eye[0]) / 2 * h))
+        x_a = int(round(left_eye[1] * w)) + 4
+        x_b = int(round(right_eye[1] * w)) - 4
+        for x in range(min(x_a, x_b), max(x_a, x_b) + 1):
+            _stamp(labels, bridge_y, x, 8)
+    # A plus of white with an iris and a pupil. Not a filled square.
+    for fy, fx in (left_eye, right_eye):
+        ey, ex = int(round(fy * h)), int(round(fx * w))
+        _stamp(labels, ey - 1, ex, 3)
+        _stamp(labels, ey, ex - 1, 3)
+        _stamp(labels, ey, ex, 4)
+        _stamp(labels, ey, ex + 1, 7)
+        _stamp(labels, ey + 1, ex, 4)
+    my, mx = int(round(mouth[0] * h)), int(round(mouth[1] * w))
+    half = max(3, w // 8)
+    if not beard and fid not in ("demis", "mustafa"):
+        for y in range(my - 2, my + 4):
+            for x in range(mx - half, mx + half + 1):
+                if 0 <= y < h and 0 <= x < w and labels[y, x] in (2, 10):
+                    labels[y, x] = 1
+    for x in range(mx - half, mx + half + 1):
+        _stamp(labels, my, x, 6)
+        _stamp(labels, my + 1, x, 6)
+    if fid == "sam":
+        for x in range(mx - 1, mx + 2):
+            _stamp(labels, my, x, 9)
+    # A short nose, so the face is not a blank oval between the eyes and the mouth.
+    ny = int(round((left_eye[0] + right_eye[0]) / 2 * h))
+    ny = min(h - 3, max(ny + 3, (ny + my) // 2))
+    nx = int(round((left_eye[1] + right_eye[1]) / 2 * w))
+    _stamp(labels, ny, nx, 11)
+    _stamp(labels, ny + 1, nx, 11)
+    _stamp(labels, ny + 2, nx - 1, 11)
+    _stamp(labels, ny + 2, nx, 11)
+    _stamp(labels, ny + 2, nx + 1, 11)
+    if beard or fid in ("demis", "mustafa"):
+        for y in range(my + 2, min(h - 1, my + 7)):
+            shrink = (y - (my + 2)) // 2
+            for x in range(mx - half + 1 + shrink, mx + half - shrink):
+                if 0 <= y < h and 0 <= x < w and labels[y, x] == 1:
+                    labels[y, x] = 12
+    return labels, small.shape
+
+
+def _paint_traced_head(img, labels, cx, crown, hints, pal):
+    """Flat colours in the portrait's own shapes. The photograph is not copied."""
+    h, w = labels.shape
+    fid = hints.get("id")
+    hair = pal["H"]
+    hair_d = pal["h"]
+    if fid == "feifei":
+        hair = np.array([36, 26, 22, 255], np.uint8)
+        hair_d = np.array([8, 6, 6, 255], np.uint8)
+    if fid == "geoffrey":
+        hair = pal["W"]
+        hair_d = pal["w"]
+    skin = pal["S"]
+    iris = pal["b"]
+    # A pale iris disappears into the white of the eye. Keep it a colour you can see.
+    if int(iris[0]) > 110 and int(iris[2]) > 140:
+        iris = np.array([52, 104, 168, 255], np.uint8)
+    table = {
+        1: skin,
+        2: hair_d,
+        3: pal["W"],
+        4: iris,
+        6: pal["M"],
+        7: pal["P"],
+        8: pal["K"],
+        9: pal["T"],
+        10: hair,
+        11: pal["s"],
+        12: pal["z"],
+    }
+    y0 = int(crown)
+    x0 = int(cx - w // 2)
+    chin = y0
+    for y in range(h):
+        for x in range(w):
+            lab = int(labels[y, x])
+            if lab == 0:
+                continue
+            color = table.get(lab)
+            if color is None:
+                continue
+            yy, xx = y0 + y, x0 + x
+            if 0 <= yy < img.shape[0] and 0 <= xx < img.shape[1]:
+                img[yy, xx] = color
+                chin = max(chin, yy)
+    return chin, x0, w
+
+
 def generate_person(ids, fr, hints, anim):
-    """A blank cell, then one drawing. The render's colours are not used."""
+    """The clothed body is the pose, filled flat. The face is drawn from the portrait's shapes."""
     img = np.zeros((256, 256, 4), np.uint8)
     pal = _palette(hints)
-    shoulders = _shirt(img, ids, pal)
-    if shoulders is None:
+    shirt = np.isin(ids, (4, 14, 5, 6, 15, 16))
+    pants = np.isin(ids, (9, 10, 11))
+    shoes = np.isin(ids, (12, 13))
+    hands = np.isin(ids, (7, 8))
+    img[shirt] = pal["shirt"]
+    img[pants] = pal["pants"]
+    img[shoes] = pal["shoe"]
+    img[hands] = pal["skin"]
+    # The rig's head comes off. The drawing replaces it.
+    img[np.isin(ids, (1, 2, 3))] = 0
+    torso = np.isin(ids, (4, 14))
+    if not torso.any() or "head" not in fr:
         return img
-    left_s, right_s, hip_l, hip_r = shoulders
-    # Legs first so the hem covers the hip, then the sleeves from inside the shoulder.
-    _attached_leg(img, ids, 11, 13, hip_r, pal)
-    _attached_leg(img, ids, 10, 12, hip_l, pal)
-    # Shirt again over the hips so the join is cloth, not a gap.
-    _shirt(img, ids, pal)
-    _attached_arm(img, ids, np.isin(ids, (6, 16)), 8, right_s, pal)
-    _attached_arm(img, ids, np.isin(ids, (5, 15)), 7, left_s, pal)
-    head = np.isin(ids, (1, 2))
-    if head.any() and "head" in fr:
-        tip = fr["head"]["tip"]
-        crown = int(round(tip[1]))
-        cx = int(round(tip[0]))
-        if anim == "walk_fwd":
-            crown = int(np.clip(crown, ANCHOR_Y - 200, ANCHOR_Y - 190))
-        chin = _face(img, cx, crown, hints, pal)
-        torso = np.isin(ids, (4, 14))
-        collar = int(np.nonzero(torso.any(1))[0].min()) if torso.any() else None
-        _neck(img, cx, chin - 6, collar, pal)
+    tys, txs = np.nonzero(torso)
+    collar = int(tys.min())
+    span = int(txs.max() - txs.min())
+    width = int(np.clip(round(span * 0.92), 30, 40))
+    if hints.get("id") == "geoffrey":
+        width = min(width, 34)
+    path = hints.get("portrait")
+    if not path or not os.path.isfile(path):
+        return img
+    traced = _portrait_labels(
+        path, hints.get("neck_cut"), width, hints.get("id"),
+        bool(hints.get("glasses")), hints.get("beard") == "beard",
+    )
+    if traced is None:
+        return img
+    labels, _shape = traced
+    tip = fr["head"]["tip"]
+    crown = int(round(tip[1]))
+    cx = int(round(tip[0]))
+    if anim == "walk_fwd":
+        crown = int(np.clip(crown, ANCHOR_Y - 200, ANCHOR_Y - 190))
+    chin, x0, w = _paint_traced_head(img, labels, cx, crown, hints, pal)
+    # Neck follows the jaw, and only until it meets the shirt.
+    jaw = np.nonzero(img[min(chin, img.shape[0] - 1), :, 3] > 0)[0]
+    jaw = jaw[(jaw >= x0) & (jaw < x0 + w)]
+    if len(jaw) >= 2:
+        half = max(3, int((jaw.max() - jaw.min()) / 5))
+        mid = int((jaw.min() + jaw.max()) / 2)
+        for y in range(chin, min(img.shape[0], collar + 3)):
+            img[y, mid - half:mid + half + 1] = pal["skin"]
+    _join_fragments(img)
     return img
+
+
+def _join_fragments(img):
+    """A foot or hand that the mask left a few pixels off the limb is still that limb."""
+    op = img[..., 3] > 0
+    seen = np.zeros(op.shape, bool)
+    comps = []
+    h, w = op.shape
+    ys, xs = np.nonzero(op)
+    for y, x in zip(ys.tolist(), xs.tolist()):
+        if seen[y, x]:
+            continue
+        q = [(y, x)]
+        seen[y, x] = True
+        pts = []
+        while q:
+            cy, cx = q.pop()
+            pts.append((cy, cx))
+            for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                ny, nx = cy + dy, cx + dx
+                if 0 <= ny < h and 0 <= nx < w and op[ny, nx] and not seen[ny, nx]:
+                    seen[ny, nx] = True
+                    q.append((ny, nx))
+        comps.append(pts)
+    if len(comps) < 2:
+        return
+    comps.sort(key=len, reverse=True)
+    body = np.zeros(op.shape, bool)
+    for y, x in comps[0]:
+        body[y, x] = True
+    by, bx = np.nonzero(body)
+    for frag in comps[1:]:
+        if len(frag) > 900:
+            continue
+        best = 10 ** 9
+        src = dst = None
+        step = max(1, len(frag) // 30)
+        for y, x in frag[::step]:
+            d2 = (by - y) ** 2 + (bx - x) ** 2
+            j = int(d2.argmin())
+            if int(d2[j]) < best:
+                best = int(d2[j])
+                src = (y, x)
+                dst = (int(by[j]), int(bx[j]))
+        if src is None or best > 28 * 28:
+            continue
+        color = img[src].copy()
+        y0, x0 = src
+        y1, x1 = dst
+        n = max(abs(y1 - y0), abs(x1 - x0), 1)
+        for i in range(n + 1):
+            y = int(round(y0 + (y1 - y0) * i / n))
+            x = int(round(x0 + (x1 - x0) * i / n))
+            img[y, x] = color

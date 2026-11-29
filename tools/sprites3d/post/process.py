@@ -1136,6 +1136,19 @@ def finish(raw, meta, heads, view_name, anim_name="", hair_rgb=(48, 36, 28), hin
         del img  # the toon colours stay off the sprite
         drawn = generate.generate_person(ids, meta["frames"][i], hints, anim_name)
         drawn = outer_outline(drawn)
+        if anim_name == "walk_fwd":
+            solid = drawn[..., 3] > 0
+            rows = np.nonzero(solid.any(1))[0]
+            if len(rows):
+                short = 190 - (ANCHOR[1] - int(rows.min()))
+                top = int(rows.min())
+                cols = np.nonzero(solid[top])[0]
+                crown = drawn[top].copy()
+                for step in range(max(0, short)):
+                    y = top - 1 - step
+                    if y < 0:
+                        break
+                    drawn[y, cols] = crown[cols]
         out.append(drawn)
         masks.append(drawn[..., 3] > 0)
     return out, masks
