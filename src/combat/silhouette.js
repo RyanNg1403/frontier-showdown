@@ -312,38 +312,51 @@ export function alignAttackBox(authored, spans, ref) {
     if (clipped && intersectionArea(clipped, tip) / area(tip) >= 0.5) return roundBox(clipped);
   }
 
-  // The authored box misses the tip or sits in front of the body. Keep its size,
-  // slide it onto the tip, and stop the front edge on the limb.
-  const box = copyBox(authored);
-  if (tip.y < box.y) {
-    box.h += box.y - tip.y;
-    box.y = tip.y;
-  }
-  if (tip.y + tip.h > box.y + box.h) box.h = tip.y + tip.h - box.y;
-  const maxH = Math.max(authored.h, tip.h + 4);
-  if (box.h > maxH) {
-    const tipBottom = tip.y + tip.h;
-    box.y = Math.min(tip.y, tipBottom - maxH);
-    box.h = tipBottom - box.y;
-  }
-  const pad = 2;
+  // Sit on the limb that sticks out past the body. A full authored width reaches
+  // back onto the hip, so the foot looks like it is outside a short torso bar.
+  const pad = 3;
+  const limb = limbPastBody(spans, ref, forward, tip);
+  const box = { x: limb.x, y: limb.y, w: limb.w, h: limb.h };
   if (forward) {
     const right = edge + pad;
-    const width = Math.max(tip.w + pad, Math.min(authored.w, right - (sprite.x - pad)));
-    box.x = right - width;
-    box.w = width;
-    if (box.x > tip.x) {
-      box.w += box.x - tip.x;
-      box.x = tip.x;
-    }
+    const back = Math.min(box.x, tip.x - pad);
+    box.x = back;
+    box.w = right - back;
   } else {
     const left = edge - pad;
-    const far = Math.min(sprite.x + sprite.w + pad, left + Math.max(authored.w, tip.w + pad));
+    const far = Math.max(box.x + box.w, tip.x + tip.w + pad);
     box.x = left;
-    box.w = Math.max(tip.w + pad, far - left);
+    box.w = far - left;
   }
+  box.y -= pad;
+  box.h += pad * 2;
   if (area(tip) > 0 && intersectionArea(box, tip) / area(tip) >= 0.5) return roundBox(box);
   return roundBox({ x: tip.x - pad, y: tip.y - pad, w: Math.max(8, tip.w + pad * 2), h: Math.max(8, tip.h + pad * 2) });
+}
+
+/** Spans of the striking limb in front of the reference body, around the tip. */
+function limbPastBody(spans, ref, forward, tip) {
+  const y0 = tip.y - 8;
+  const y1 = tip.y + tip.h + 8;
+  const front = ref && ref.w > 0 ? (forward ? ref.x + ref.w : ref.x) : null;
+  const bits = [];
+  for (const s of spans) {
+    if (s.y + s.h < y0 || s.y > y1) continue;
+    if (front == null) {
+      bits.push(s);
+      continue;
+    }
+    if (forward) {
+      const x = Math.max(s.x, front - 12);
+      const right = s.x + s.w;
+      if (right - x >= 4 && right > front - 4) bits.push({ x, y: s.y, w: right - x, h: s.h });
+    } else {
+      const left = s.x;
+      const x1 = Math.min(s.x + s.w, front + 12);
+      if (x1 - left >= 4 && left < front + 4) bits.push({ x: left, y: s.y, w: x1 - left, h: s.h });
+    }
+  }
+  return unionBox(bits.length ? bits : [tip]) || tip;
 }
 
 /**
