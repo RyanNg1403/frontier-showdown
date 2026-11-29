@@ -8,12 +8,14 @@ const RANDOM = { id: "__random", name: "Random Stage", description: "Let fate pi
 export function createStageScreen(ui) {
   const hero = h("div", { class: "fs-stage-hero" });
   const strip = h("div", { class: "fs-stage-strip", role: "listbox", "aria-label": "Stages" });
+  const pin = h("div", { class: "fs-stage-pin" });
+  const dock = h("div", { class: "fs-stage-dock" }, strip, pin);
   const hints = hintBar(ui, [["adjust", "Browse"], ["confirm", "Fight here"], ["info", "Random"], ["back", "Back"]]);
   const el = h("section", { class: "fs-screen fs-stagesel fs-bg", "aria-label": "Stage select" },
     embers(10),
     screenHeader("Select Arena"),
     hero,
-    strip,
+    dock,
     hints);
 
   let list = [];
@@ -56,12 +58,16 @@ export function createStageScreen(ui) {
     enter() {
       chosen = false;
       list = [...ui.stages, RANDOM];
-      const thumbs = list.map((st) => h("button", { class: "fs-stage-thumb", type: "button", role: "option", "aria-label": st.name },
+      const thumb = (st, extra = "") => h("button", { class: `fs-stage-thumb${extra}`, type: "button", role: "option", "aria-label": st.name },
         st.id === RANDOM.id
           ? h("span", { class: "fs-stage-thumb__img is-random" }, "?")
           : h("span", { class: "fs-stage-thumb__img", style: { backgroundImage: `url(${st.preview})` } }),
-        h("span", { class: "fs-stage-thumb__name" }, st.name)));
+        h("span", { class: "fs-stage-thumb__name" }, st.name));
+      const thumbs = ui.stages.map((st) => thumb(st));
+      const randomThumb = thumb(RANDOM, " is-pin");
       replace(strip, thumbs);
+      replace(pin, [randomThumb]);
+      thumbs.push(randomThumb);
       const start = Math.max(0, list.findIndex((s) => s.id === ui.session.stageId));
       nav = createNav({ items: [], columns: list.length, index: start, sound: ui.sound, onChange: (i) => renderHero(list[i]), onConfirm: (i) => choose(i), touchPreview: true });
       nav.bind(thumbs);

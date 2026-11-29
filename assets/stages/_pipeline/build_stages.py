@@ -43,7 +43,7 @@ STAGES = {
     "anthropic-500-howard": dict(mid=dict(h=150, gap=80), near=dict(h=52, gap=50), floor_crop=(0.38, 1.0), fg=1),
     "deepmind-kings-cross": dict(mid=dict(h=140, gap=112), near=dict(h=48, gap=50), floor_crop=(0.25, 1.0), fg=0),
     "meta-hacker-square": dict(mid=dict(h=150, gap=96), near=dict(h=40, gap=52), floor_crop=(0.25, 1.0), fg=1,
-                               floor_decal=dict(text="HACK", x=960, width=310, rows=(14, 84), color=(176, 174, 168), edge=(98, 100, 104), alpha=165)),
+                               floor_decal=dict(text="HACK", x=1080, width=280, rows=(4, 46), color=(176, 174, 168), edge=(98, 100, 104), alpha=200)),
     "nvidia-voyager": dict(mid=dict(h=150, gap=80), near=dict(h=40, gap=50), floor_crop=(0.25, 1.0), fg=0),
     "xai-colossus-memphis": dict(mid=dict(h=150, gap=66), near=dict(h=44, gap=48), floor_crop=(0.25, 1.0), fg=0),
     "microsoft-fairwater": dict(mid=dict(h=150, gap=64), near=dict(h=42, gap=48), floor_crop=(0.32, 1.0), fg=3),

@@ -119,6 +119,9 @@ export function mountUI(rootEl, game, options = {}) {
     const scale = Math.min(r.width / LOGICAL_W, r.height / LOGICAL_H) || 1;
     stage.style.setProperty("--fs-scale", scale);
     root.classList.toggle("is-compact", scale < COMPACT_SCALE);
+    const vw = window.visualViewport?.width || window.innerWidth;
+    const vh = window.visualViewport?.height || window.innerHeight;
+    root.classList.toggle("is-portrait", vh > vw * 1.05);
   };
   const ro = new ResizeObserver(fit);
   ro.observe(rootEl);
@@ -286,7 +289,7 @@ export function mountUI(rootEl, game, options = {}) {
     listen(game, "tag", (e) => { const st = ui.session.stats.sides[e.side ?? 0]; if (st) st.tags++; }),
     listen(game, "roundEnd", (e) => { if (e.perfect) { const st = ui.session.stats.sides[e.winner]; if (st) st.perfects++; } }),
   ];
-  for (const type of ["hit", "block", "ko", "lastStanding", "roundStart", "roundEnd", "tag", "special", "super", "fightStart", "finishThem", "comboEnd", "matchEnd"]) {
+  for (const type of ["hit", "block", "ko", "lastStanding", "roundStart", "roundEnd", "tag", "special", "super", "fight", "fightStart", "finishThem", "comboEnd", "matchEnd"]) {
     offs.push(listen(game, type, (e) => ui.hud.onEvent(type, e || {})));
   }
   offs.push(listen(game, "matchEnd", (e) => screens.fight?.matchEnded?.(e || {})));

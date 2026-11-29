@@ -92,6 +92,10 @@ export function createTouchControls(ui) {
     active = split ? 2 : 1;
     geo = { W, H, split };
     const portrait = H > W;
+    const box = ui.root.parentElement?.getBoundingClientRect?.();
+    // Side letterboxes slice controls that hang off the 16:9 playfield. Keep them inside it.
+    const playL = box ? Math.max(0, box.left) : 0;
+    const playR = box ? Math.min(W, box.left + box.width) : W;
     const unit = clamp(Math.min(W, H) * (portrait ? 0.13 : 0.165), 46, 80) * clamp(t.size, 0.6, 1.6) * (split ? 0.82 : 1);
     sets.forEach((set, i) => {
       const on = i < active;
@@ -101,16 +105,18 @@ export function createTouchControls(ui) {
       const x1 = split ? (i === 0 ? W / 2 : W) : W;
       const mirrored = !split && t.leftHanded;
       const m = Math.max(10, unit * 0.22);
-      const left = x0 + (x0 === 0 ? ins.left : 0) + m;
-      const right = x1 - (x1 === W ? ins.right : 0) - m;
+      const insetL = Math.max(x0, playL);
+      const insetR = Math.min(x1, playR);
+      const left = insetL + (insetL <= x0 + 1 ? ins.left : 0) + m;
+      const right = insetR - (insetR >= x1 - 1 ? ins.right : 0) - m;
       const bottom = H - ins.bottom - m;
       const R = unit * 1.02;
       const off = split ? { stick: { x: 0, y: 0 }, buttons: { x: 0, y: 0 } } : draft || t.layout;
       const flip = mirrored ? -1 : 1;
       let sx = mirrored ? right - R * 1.25 : left + R * 1.25;
       let sy = bottom - R * 1.25 - (portrait ? unit * 0.6 : 0);
-      sx = clamp(sx + flip * off.stick.x * W, x0 + R, x1 - R);
-      sy = clamp(sy + off.stick.y * H, R, H - R);
+      sx = clamp(sx + flip * off.stick.x * W, left + R, Math.max(left + R, right - R));
+      sy = clamp(sy + off.stick.y * H, R + ins.top, H - ins.bottom - R);
       let cx = mirrored ? left : right;
       let cy = bottom - (portrait ? unit * 0.4 : 0);
       cx += flip * off.buttons.x * W;
@@ -136,14 +142,56 @@ export function createTouchControls(ui) {
       set.zone = mirrored ? { x0: Math.max(edge + 8, x0 + (x1 - x0) * 0.5), x1 } : { x0, x1: Math.min(edge - 8, x0 + (x1 - x0) * 0.5) };
       set.stick.style.width = set.stick.style.height = `${R * 2}px`;
       set.knob.style.width = set.knob.style.height = `${R * 0.9}px`;
+      const minX = insetL + 8;
+      const maxX = insetR - 8;
+      const minY = ins.top + 8;
+      const maxY = H - ins.bottom - 8;
+      let bdx = 0;
+      let bdy = 0;
+      for (const g of set.buttonsGeo) {
+        if (!g.shown) continue;
+        if (g.cx - g.r < minX) bdx = Math.max(bdx, minX - (g.cx - g.r));
+        if (g.cx + g.r > maxX) bdx = Math.min(bdx, maxX - (g.cx + g.r));
+        if (g.cy - g.r < minY) bdy = Math.max(bdy, minY - (g.cy - g.r));
+        if (g.cy + g.r > maxY) bdy = Math.min(bdy, maxY - (g.cy + g.r));
+      }
+      if (bdx || bdy) {
+        for (const g of set.buttonsGeo) {
+          g.cx += bdx;
+          g.cy += bdy;
+          const el = set.btnEls[g.k];
+          el.style.left = `${g.cx - g.r}px`;
+          el.style.top = `${g.cy - g.r}px`;
+        }
+        const shifted = set.buttonsGeo.filter((g) => g.shown).map((g) => (mirrored ? g.cx + g.r : g.cx - g.r));
+        const edge2 = mirrored ? Math.max(...shifted) : Math.min(...shifted);
+        set.zone = mirrored ? { x0: Math.max(edge2 + 8, x0 + (x1 - x0) * 0.5), x1 } : { x0, x1: Math.min(edge2 - 8, x0 + (x1 - x0) * 0.5) };
+      }
+      set.center.x = clamp(set.center.x, minX + R, Math.max(minX + R, maxX - R));
+      set.center.y = clamp(set.center.y, minY + R, Math.max(minY + R, maxY - R));
+      set.home = { ...set.center };
       placeStick(set);
     });
-    const box = ui.root.parentElement?.getBoundingClientRect?.();
     const scale = box ? box.width / 1280 : 1;
     const ps = Math.max(44, 64 * scale);
     pauseBtn.style.width = pauseBtn.style.height = `${ps}px`;
-    const py = box ? box.top + 148 * scale : 8;
-    pauseBtn.style.transform = `translate3d(${(box ? box.left + box.width / 2 : W / 2) - ps / 2}px, ${py}px, 0)`;
+    // Pause sits in the letterbox, off the fighters: beside the stage in landscape, above it in portrait.
+    let px = 8;
+    let py = 8;
+    if (box && playL >= ps + 10) {
+      px = Math.max(6, playL - ps - 8);
+      py = Math.max(6, box.top + 8);
+    } else if (box && W - playR >= ps + 10) {
+      px = Math.min(W - ps - 6, playR + 8);
+      py = Math.max(6, box.top + 8);
+    } else if (box && box.top >= ps + 10) {
+      px = Math.max(6, Math.min(playR - ps - 8, W - ps - 8));
+      py = Math.max(6, box.top - ps - 8);
+    } else if (box) {
+      px = Math.max(6, playL + 8);
+      py = Math.max(6, box.top + 8);
+    }
+    pauseBtn.style.transform = `translate3d(${px}px, ${py}px, 0)`;
     layer.style.setProperty("--fs-touch-opacity", String(clamp(t.opacity, 0.15, 1)));
     layer.classList.toggle("is-split", split);
     layer.classList.toggle("is-portrait", portrait);

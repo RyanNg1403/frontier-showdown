@@ -59,7 +59,8 @@ export function createTitleScreen(ui) {
     overlayClosed() { prompt.focus({ preventScroll: true }); },
     input(evt) {
       if (evt.action === "confirm") go();
-      else if (evt.action === "start" || evt.action === "info") {
+      // The hint labels Escape as Settings. Escape arrives as back; heavy punch still opens it too.
+      else if (evt.action === "start" || evt.action === "info" || (evt.action === "back" && evt.escape)) {
         ui.sound("confirm");
         ui.openOverlay("settings");
       }
