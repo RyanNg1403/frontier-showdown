@@ -543,25 +543,41 @@ def _likeness_marks(view):
     return marks
 
 
-# Drawn faces. Nothing here is a pasted portrait: hair shape, iris, glasses and a beard
-# are the person's, painted in the same flat pixels as the body.
+# Drawn faces. The portrait is not pasted on. eye/nose/mouth/jaw differ per person,
+# so the face is not one stencil with a different hair colour.
 _FACES = {
-    "sam": {"hair": "short", "smile": True, "iris": (64, 126, 176)},
-    "dario": {"hair": "curls", "smile": True, "glasses": (22, 24, 32)},
-    "mark": {"hair": "short", "iris": (86, 58, 36)},
-    "elon": {"hair": "receding", "iris": (72, 50, 34)},
-    "demis": {"hair": "bald", "glasses": (32, 78, 176), "beard": "beard", "iris": (64, 42, 28)},
-    "jensen": {"hair": "short", "iris": (36, 24, 20)},
-    "ilya": {"hair": "short", "beard": "stubble", "iris": (58, 38, 26)},
-    "arthur": {"hair": "short", "iris": (70, 46, 30)},
-    "andrej": {"hair": "short", "iris": (48, 32, 22)},
-    "yann": {"hair": "receding", "glasses": (22, 24, 32), "iris": (70, 48, 32)},
-    "liang": {"hair": "bangs", "glasses": (22, 24, 32), "iris": (42, 30, 24)},
-    "mustafa": {"hair": "short", "beard": "beard", "iris": (40, 26, 18)},
-    "geoffrey": {"hair": "receding", "iris": (86, 124, 158)},
-    "noam": {"hair": "cap", "smile": True, "beard": "stubble", "iris": (78, 48, 30)},
-    "chris": {"hair": "short", "iris": (74, 48, 32)},
-    "feifei": {"hair": "long", "iris": (48, 32, 26)},
+    "sam": {"hair": "high", "eye": "open", "eye_at": 0.56, "gap": 4, "nose": "narrow",
+            "mouth": "closed", "jaw": "narrow", "stubble": "light", "iris": (64, 126, 176)},
+    "dario": {"hair": "curls", "eye": "round", "eye_at": 0.40, "gap": 2, "nose": "broad",
+              "mouth": "wide", "jaw": "full", "glasses": (22, 24, 32), "iris": (72, 46, 30)},
+    "mark": {"hair": "short", "eye": "squint", "eye_at": 0.48, "gap": 3, "nose": "small",
+             "mouth": "closed", "iris": (90, 62, 40)},
+    "elon": {"hair": "receding", "eye": "narrow", "eye_at": 0.50, "gap": 3, "nose": "long",
+             "mouth": "thin", "stubble": "light", "iris": (68, 46, 32)},
+    "demis": {"hair": "bald", "eye": "round", "eye_at": 0.44, "gap": 2, "nose": "broad",
+              "mouth": "small", "beard": "beard", "glasses": (32, 78, 176), "iris": (60, 40, 28)},
+    "jensen": {"hair": "short", "eye": "narrow", "eye_at": 0.44, "gap": 3, "nose": "small",
+               "mouth": "small", "iris": (32, 22, 18)},
+    "ilya": {"hair": "short", "eye": "deep", "eye_at": 0.48, "gap": 3, "nose": "long",
+             "mouth": "thin", "stubble": "light", "iris": (50, 34, 24)},
+    "arthur": {"hair": "short", "eye": "open", "eye_at": 0.46, "gap": 3, "nose": "narrow",
+               "mouth": "small", "iris": (74, 48, 32)},
+    "andrej": {"hair": "short", "eye": "open", "eye_at": 0.50, "gap": 4, "nose": "narrow",
+               "mouth": "thin", "iris": (44, 30, 22)},
+    "yann": {"hair": "receding", "eye": "deep", "eye_at": 0.50, "gap": 2, "nose": "broad",
+             "mouth": "thin", "glasses": (22, 24, 32), "iris": (64, 44, 30)},
+    "liang": {"hair": "bangs", "eye": "narrow", "eye_at": 0.48, "gap": 3, "nose": "small",
+              "mouth": "small", "glasses": (22, 24, 32), "iris": (28, 20, 16)},
+    "mustafa": {"hair": "short", "eye": "round", "eye_at": 0.45, "gap": 2, "nose": "broad",
+                "mouth": "closed", "beard": "beard", "iris": (36, 24, 16)},
+    "geoffrey": {"hair": "receding", "eye": "deep", "eye_at": 0.52, "gap": 4, "nose": "long",
+                 "mouth": "thin", "jaw": "hollow", "wrinkles": True, "iris": (150, 168, 186)},
+    "noam": {"hair": "cap", "eye": "round", "eye_at": 0.50, "gap": 2, "nose": "broad",
+             "mouth": "smile", "stubble": "light", "iris": (78, 48, 30)},
+    "chris": {"hair": "short", "eye": "open", "eye_at": 0.47, "gap": 3, "nose": "narrow",
+              "mouth": "closed", "iris": (70, 46, 30)},
+    "feifei": {"hair": "long", "eye": "narrow", "eye_at": 0.44, "gap": 3, "nose": "small",
+               "mouth": "small", "iris": (46, 30, 24)},
 }
 
 
@@ -583,20 +599,22 @@ def _hair_here(style, rel_y, rel_x):
     if style == "bald" or style == "cap":
         return False
     if style == "bangs":
-        # Bangs stop above the eyes, so the face is not a dark cap.
-        return rel_y < 0.26
+        # A short fringe, well above the eyes. The face underneath is not a cap.
+        return rel_y < 0.18
     if style == "receding":
-        return rel_y < 0.12 or (edge and rel_y < 0.50)
+        return rel_y < 0.08 or (edge and rel_y < 0.56)
     if style == "curls":
-        return rel_y < 0.30 or ((rel_x < 0.28 or rel_x > 0.72) and rel_y < 0.52)
+        return rel_y < 0.32 or ((rel_x < 0.30 or rel_x > 0.70) and rel_y < 0.54)
     if style == "long":
-        return rel_y < 0.26 or ((rel_x < 0.18 or rel_x > 0.82) and rel_y < 0.74)
-    # short: a forehead in the middle, hair longer toward the sides, so it is not a cap
-    if rel_y < 0.20:
+        return rel_y < 0.24 or ((rel_x < 0.18 or rel_x > 0.82) and rel_y < 0.74)
+    if style == "high":
+        # Short hair and a high forehead: the centre clears early, the sides stay.
+        if rel_y < 0.10:
+            return True
+        return edge and rel_y < 0.34
+    if rel_y < 0.22:
         return True
-    if rel_x < 0.34 and rel_y < 0.32:
-        return True
-    return edge and rel_y < 0.48
+    return edge and rel_y < 0.42
 
 
 def ink_likeness(img, ids, view, fr, rest, hair_rgb, hints=None):
@@ -671,89 +689,201 @@ def ink_likeness(img, ids, view, fr, rest, hair_rgb, hints=None):
             for x in range(sp[0], sp[1] + 1):
                 put(y, x, color)
 
-    # Eyes sit on the widest part of the upper face, so both of them fit on the skull.
-    eye_y, eye_lo, eye_hi = top + int(0.46 * hh), left, right
-    best_w = -1
-    for y in range(top + int(0.40 * hh), top + int(0.56 * hh)):
+    # Each face sits at its own height. A high forehead puts the eyes lower.
+    eye_kind = hints.get("eye", "open")
+    want = top + int(hints.get("eye_at", 0.48) * hh)
+    eye_y, eye_lo, eye_hi = want, left, right
+    for y in range(max(top, want - 2), min(bot, want + 3)):
         sp = span(y)
-        if sp is None:
-            continue
-        w = sp[1] - sp[0]
-        if w > best_w:
-            best_w, eye_y, eye_lo, eye_hi = w, y, sp[0], sp[1]
+        if sp is not None:
+            eye_y, eye_lo, eye_hi = y, sp[0], sp[1]
+            break
     iris = hints.get("iris", (70, 44, 28))
     pupil = (16, 12, 14)
     white = (244, 242, 236)
-    brow = rim if style != "bald" else (48, 32, 28)
-    if style == "cap":
+    if eye_kind == "deep":
+        brow = (90, 86, 84) if style == "receding" else (36, 28, 24)
+    elif style == "bald":
+        brow = (48, 32, 28)
+    elif style == "cap":
         brow = (48, 36, 28)
-    # Far eye is a little smaller. Both have a brow, white, an iris and a pupil.
-    far = (eye_lo + eye_hi) // 2 - 5
-    front = far + 6
-    for ox, width in ((far, 3), (front, 4)):
-        for dx in range(width):
-            put(eye_y, ox + dx, brow)
-        put(eye_y + 1, ox, white)
-        put(eye_y + 1, ox + 1, iris)
-        put(eye_y + 1, ox + width - 1, white)
-        if width == 4:
-            put(eye_y + 1, ox + 2, pupil)
-        put(eye_y + 2, ox, white)
-        put(eye_y + 2, ox + 1, iris)
-        for dx in range(2, width):
-            put(eye_y + 2, ox + dx, white)
-    if hints.get("glasses"):
-        # A rim around the eye, not a bar across it. The white and the pupil stay visible.
-        frame = hints["glasses"]
-        for ox, width in ((far, 3), (front, 4)):
+    else:
+        brow = rim
+    mid = (eye_lo + eye_hi) // 2
+    gap = int(hints.get("gap", 3))
+    # (x, width, rows) per eye. Rows are brow / colour / optional lower lid.
+    if eye_kind == "round":
+        boxes = ((mid - gap - 3, 3), (mid + gap, 3))
+    elif eye_kind == "narrow":
+        boxes = ((mid - gap - 5, 5), (mid + gap, 4))
+    elif eye_kind == "squint":
+        boxes = ((mid - gap - 3, 3), (mid + gap, 3))
+    elif eye_kind == "deep":
+        boxes = ((mid - gap - 3, 3), (mid + gap, 3))
+    else:
+        boxes = ((mid - gap - 4, 4), (mid + gap, 4))
+    for ox, width in boxes:
+        if eye_kind == "deep":
+            for dx in range(width + 2):
+                put(eye_y, ox - 1 + dx, brow)
+                put(eye_y + 1, ox - 1 + dx, brow)
+            put(eye_y + 2, ox, white)
+            put(eye_y + 2, ox + 1, pupil)
+            put(eye_y + 2, ox + 2, white)
+        elif eye_kind == "narrow":
             for dx in range(width):
-                put(eye_y - 1, ox + dx, frame)
-            put(eye_y, ox - 1, frame)
-            put(eye_y + 1, ox - 1, frame)
-            put(eye_y + 2, ox - 1, frame)
-            put(eye_y, ox + width, frame)
-            put(eye_y + 1, ox + width, frame)
-            put(eye_y + 2, ox + width, frame)
-        for x in range(far + 3, front):
-            put(eye_y - 1, x, frame)
+                put(eye_y, ox + dx, brow)
+            put(eye_y + 1, ox, white)
+            put(eye_y + 1, ox + 1, iris)
+            put(eye_y + 1, ox + width // 2, pupil)
+            put(eye_y + 1, ox + width - 2, iris)
+            put(eye_y + 1, ox + width - 1, white)
+        elif eye_kind == "squint":
+            for dx in range(width):
+                put(eye_y, ox + dx, brow)
+            put(eye_y + 1, ox, white)
+            put(eye_y + 1, ox + 1, pupil)
+            put(eye_y + 1, ox + 2, white)
+        elif eye_kind == "round":
+            for dx in range(width):
+                put(eye_y, ox + dx, brow)
+            put(eye_y + 1, ox, white)
+            put(eye_y + 1, ox + 1, iris)
+            put(eye_y + 1, ox + 2, white)
+            put(eye_y + 2, ox, iris)
+            put(eye_y + 2, ox + 1, pupil)
+            put(eye_y + 2, ox + 2, white)
+        else:
+            for dx in range(width):
+                put(eye_y, ox + dx, brow)
+            put(eye_y + 1, ox, white)
+            put(eye_y + 1, ox + 1, iris)
+            put(eye_y + 1, ox + 2, pupil)
+            put(eye_y + 1, ox + 3, white)
+            for dx in range(width):
+                put(eye_y + 2, ox + dx, white)
+    if hints.get("wrinkles"):
+        for ox, width in boxes:
+            put(eye_y + 2, ox - 2, _shift(skin, -36))
+            put(eye_y + 3, ox - 1, _shift(skin, -24))
+            put(eye_y + 2, ox + width + 1, _shift(skin, -36))
+    if hints.get("glasses"):
+        frame = hints["glasses"]
+        for ox, width in boxes:
+            y0 = eye_y if eye_kind != "deep" else eye_y + 1
+            for dx in range(-1, width + 1):
+                put(y0, ox + dx, frame)
+            for dy in range(1, 3 if eye_kind != "narrow" else 2):
+                put(y0 + dy, ox - 1, frame)
+                put(y0 + dy, ox + width, frame)
+        put(eye_y, mid - 1, frame)
+        put(eye_y, mid, frame)
+    front = boxes[-1][0]
 
     shadow = _shift(skin, -32)
     nostril = _shift(skin, -58)
+    nose = hints.get("nose", "narrow")
     nx = front - 1
-    put(eye_y + 3, nx, shadow)
-    put(eye_y + 4, nx, shadow)
-    put(eye_y + 4, nx + 1, nostril)
-    put(eye_y + 5, nx, nostril)
-    put(eye_y + 5, nx + 1, shadow)
+    ny = eye_y + (3 if eye_kind in ("open", "round") else 2)
+    if nose == "broad":
+        put(ny, nx - 1, shadow)
+        put(ny, nx, nostril)
+        put(ny, nx + 1, nostril)
+        put(ny, nx + 2, shadow)
+        put(ny + 1, nx, shadow)
+        put(ny + 1, nx + 1, shadow)
+    elif nose == "long":
+        for i in range(4):
+            put(ny + i, nx, nostril if i == 3 else shadow)
+        put(ny + 3, nx + 1, nostril)
+    elif nose == "small":
+        put(ny, nx, nostril)
+    else:
+        put(ny, nx, shadow)
+        put(ny + 1, nx, nostril)
+        put(ny + 2, nx, shadow)
 
-    lip = tuple(int(skin[i] * 0.45 + (168, 86, 90)[i] * 0.55) for i in range(3))
-    teeth = (236, 230, 220)
-    dark = (42, 26, 30)
-    my = eye_y + 7
-    mx = nx - 2
-    smile = bool(hints.get("smile"))
-    # A lip with an opening. A smile shows a few teeth, not a white slab.
-    for dx in range(6):
-        put(my, mx + dx, lip)
-        put(my + 2, mx + dx, lip)
-    for dx in range(1, 5):
-        put(my + 1, mx + dx, teeth if smile else dark)
-    put(my + 1, mx, lip)
-    put(my + 1, mx + 5, lip)
+    lip = tuple(int(skin[i] * 0.55 + (150, 78, 82)[i] * 0.45) for i in range(3))
+    lip_dark = _shift(lip, -28)
+    mouth = hints.get("mouth", "closed")
+    if nose == "long":
+        my = ny + 5
+    elif nose == "broad":
+        my = ny + 3
+    elif nose == "small":
+        my = ny + 2
+    else:
+        my = ny + 3
+    mx = nx - (3 if mouth in ("wide", "smile") else 2)
+    if mouth == "wide":
+        put(my, mx, lip)
+        put(my, mx + 5, lip)
+        put(my, mx + 1, lip)
+        put(my, mx + 4, lip)
+        for dx in range(2, 4):
+            put(my + 1, mx + dx, (48, 28, 32))
+    elif mouth == "smile":
+        for dx in range(5):
+            put(my, mx + dx, lip)
+        put(my + 1, mx + 1, lip)
+        put(my + 1, mx + 2, (236, 230, 220))
+        put(my + 1, mx + 3, (236, 230, 220))
+        put(my + 1, mx + 4, lip)
+    elif mouth == "thin":
+        put(my, mx + 1, lip)
+        put(my, mx + 2, lip_dark)
+        put(my, mx + 3, lip)
+        put(my + 1, mx, lip_dark)
+        put(my + 1, mx + 4, lip_dark)
+    elif mouth == "small":
+        put(my, mx + 1, lip)
+        put(my, mx + 2, lip_dark)
+        put(my, mx + 3, lip)
+    else:
+        # A closed mouth: one lip, no teeth, not a bar.
+        for dx in range(4):
+            put(my, mx + dx, lip if dx in (0, 3) else lip_dark)
 
+    jaw = hints.get("jaw")
+    cheek = _shift(skin, -26)
+    if jaw == "narrow":
+        for y in range(my, bot + 1):
+            cols = np.nonzero(head[y])[0]
+            if len(cols) < 8:
+                continue
+            for x in list(cols[:2]) + list(cols[-2:]):
+                put(y, int(x), cheek)
+    elif jaw == "hollow":
+        for y in range(eye_y + 3, my + 1):
+            cols = np.nonzero(head[y])[0]
+            if len(cols) < 8:
+                continue
+            put(y, int(cols[1]), cheek)
+            put(y, int(cols[-2]), cheek)
+
+    stubble = hints.get("stubble")
     beard = hints.get("beard")
-    if beard:
-        shade = _shift(skin, -24 if beard == "stubble" else -48)
-        y0 = my + 3
-        for y in range(y0, bot + 1):
+    if stubble == "light":
+        shade = _shift(skin, -18)
+        for y in (my - 1, my + 2, my + 3, my + 4):
+            cols = np.nonzero(head[y])[0] if 0 <= y < CELL else []
+            if len(cols) < 6:
+                continue
+            lo = int(cols[len(cols) // 5])
+            hi = int(cols[-1 - len(cols) // 5])
+            for x in range(lo, hi + 1):
+                if (x + y) % 3 == 0 and head[y, x] and not (y == my and mx <= x < mx + 6):
+                    put(y, x, shade)
+    if beard == "beard":
+        shade = _shift(skin, -46)
+        for y in range(my + 2, bot + 1):
             sp = span(y)
             if sp is None:
                 continue
-            lo = sp[0] + (sp[1] - sp[0]) // 6
-            hi = sp[1] - (sp[1] - sp[0]) // 8
+            lo = sp[0] + (sp[1] - sp[0]) // 5
+            hi = sp[1] - (sp[1] - sp[0]) // 6
             for x in range(lo, hi + 1):
-                if beard == "beard" or (x + y) % 2 == 0:
-                    put(y, x, shade)
+                put(y, x, shade)
 
     # One pixel of the crown above the skull, only directly over it, so the head
     # keeps its height without a patch hanging off the side.
